@@ -54,8 +54,8 @@ Vectors:	dc.l	0,	EntryPoint,	ErrorTrap,	ErrorTrap		; 0
 		dc.l	ErrorTrap,	ErrorTrap,	ErrorTrap,	ErrorTrap	; 60
 Header:		dc.b "SEGA GENESIS    "
 Copyright:	dc.b "(C)SEGA 1993.NOV"
-Domestic_Name:	dc.b "SONIC THE             HEDGEHOG 3                "
-Overseas_Name:	dc.b "SONIC THE             HEDGEHOG 3                "
+Domestic_Name:	dc.b "Sonic 3 special stage demo reheated leftovers   "
+Overseas_Name:	dc.b "Sonic 3 special stage demo reheated leftovers   "
 Serial_Number:	dc.b "GM MK-1079 -00"
 Checksum:	dc.w $A8F2
 Input:		dc.b "J               "
@@ -4993,19 +4993,10 @@ loc_384E:
 		move.l	#Obj_TitleTailsPlane,(Dynamic_object_RAM+(object_size*3)).w		; Load all applicable title objects
 		moveq	#PLCID_00,d0
 		bsr.w	Load_PLC_2
-	if 0
 		; Sonic 2 Beta 4 reveals that these were the original instructions.
 		; The original source code may have been able to produce debug builds with this enabled.
 		move.w	#$101,(Level_select_flag).w
 		move.w	#$101,(Debug_mode_flag).w
-	else
-		nop
-		nop
-		nop
-		nop
-		nop
-		nop
-	endif
 		move.b	#0,(Title_anim_delay).w
 
 loc_38D8:
@@ -5783,6 +5774,9 @@ loc_4782:
 		moveq	#PLCID_06,d0
 		tst.w	(Competition_mode).w
 		bne.s	loc_4796
+		moveq	#PLCID_00,d0
+		cmpi.w	#3,(Player_mode).w
+		beq.s	loc_4796
 		moveq	#PLCID_01,d0
 		cmpi.w	#2,(Player_mode).w
 		bne.s	loc_4796
@@ -5840,6 +5834,11 @@ loc_4886:
 		clr.w	(DMA_queue).w
 		move.l	#DMA_queue,(DMA_queue_slot).w
 		moveq	#PalID_SonicTails,d0
+		cmpi.w	#3,(Player_mode).w
+		bne.s	loc_4898
+		moveq	#PalID_Knuckles,d0
+
+loc_4898:
 		bsr.w	LoadPalette_Immediate
 		bsr.w	CheckLevelForWater
 		clearRAM	Water_palette_line_2,(Water_palette_end-Water_palette_line_2)
@@ -6397,7 +6396,7 @@ loc_4FE6:
 ; ---------------------------------------------------------------------------
 
 loc_5008:
-		move.l	#Obj_Sonic,(Player_1).w
+		move.l	#Obj_Knuckles,(Player_1).w
 		move.l	#Obj_DashDust,(Dust).w
 		rts
 ; ---------------------------------------------------------------------------
@@ -8556,8 +8555,8 @@ LS_Level_Order:
 		dc.w  $601	; LBZ act 2
 		dc.w $5555	; MHZ act 1 (disabled)
 		dc.w $5555	; MHZ act 2 (disabled)
-		dc.w $5555	; SOZ act 1 (disabled)
-		dc.w $5555	; SOZ act 2 (disabled)
+		dc.w  $900	; SOZ act 1 (disabled)
+		dc.w  $901	; SOZ act 2 (disabled)
 		dc.w  $E00	; ALZ
 		dc.w  $F00	; BPZ
 		dc.w $1000	; DPZ
@@ -8747,10 +8746,19 @@ LevelSelect_SwitchTable:
 LevelSelect_PickCharacterNumber:
 		btst	#button_C,(Ctrl_1_pressed).w
 		beq.s	loc_6C56
-		addq.b	#1,(P1_character).w
-		cmpi.b	#3,(P1_character).w
-		blo.s	loc_6C56
-		move.b	#0,(P1_character).w
+		addq.w	#1,(Player_option).w
+		cmpi.w	#4,(Player_option).w
+		blo.s	.convert
+		move.w	#0,(Player_option).w
+
+	.convert:
+		move.b	(Player_option+1).w,d0
+		subq.b	#1,d0
+		bpl.s	.update
+		moveq	#0,d0
+
+	.update:
+		move.b	d0,(P1_character).w
 
 loc_6C56:
 		btst	#button_C,(Ctrl_2_pressed).w
@@ -8831,7 +8839,7 @@ loc_6D06:
 
 LevelSelect_DrawCharacterNumber:
 		move.l	#vdpComm(VRAM_Plane_A_Name_Table+$1B8,VRAM,WRITE),(VDP_control_port).l
-		move.b	(P1_character).w,d0
+		move.b	(Player_option+1).w,d0
 		bsr.s	LevelSelect_DrawContinued
 		move.l	#vdpComm(VRAM_Plane_A_Name_Table+$1C0,VRAM,WRITE),(VDP_control_port).l
 		move.b	(P2_character).w,d0
@@ -9095,7 +9103,7 @@ LevelSelectText:
 		levselstr "ICECAP"
 		levselstr "LAUNCH BASE"
 		levselstr "MUSHROOM VALLEY"
-		levselstr "SANDOPOLIS"
+		levselstr "LAVA REEF"
 		levselstr "2P VS"
 		levselstr "2P VS"
 		levselstr "2P VS"
@@ -13754,7 +13762,7 @@ loc_B5F8:
 
 
 SRAM_Load:
-		move.b	#1,(SRAM_access_flag).l
+		move.b	#0,(SRAM_access_flag).l
 		lea	(SRAM_competition).l,a0
 		lea	(SRAM_competition_backup).l,a1
 		lea	(Competition_saved_data).w,a2
@@ -22662,7 +22670,9 @@ locret_13A80:
 Perform_Player_DPLC:
 		tst.b	character_id(a1)
 		beq.s	Sonic_Load_PLC2
-		bra.w	Tails_Load_PLC2
+		cmpi.b	#1,character_id(a1)
+		beq.w	Tails_Load_PLC2
+		jmp	(Knuckles_Load_PLC2).l
 ; End of function Perform_Player_DPLC
 
 
@@ -47006,7 +47016,7 @@ AnimateTiles_LRZ1:
 		lsr.w	#1,d0
 		lea	word_27446(pc,d0.w),a4
 		lea	(ArtUnc_AniLRZ__BG).l,a0
-		move.w	#tiles_to_bytes($301),d4
+		move.w	#tiles_to_bytes($320),d4
 		add.l	a0,d1
 		move.w	d4,d2
 		move.w	(a4)+,d3
@@ -47060,7 +47070,7 @@ loc_2745E:
 		lsr.w	#1,d0
 		lea	word_274C0(pc,d0.w),a4
 		lea	(ArtUnc_AniLRZ__BG2).l,a0
-		move.w	#tiles_to_bytes($325),d4
+		move.w	#tiles_to_bytes($344),d4
 		add.l	a0,d1
 		move.w	d4,d2
 		move.w	(a4)+,d3
@@ -53315,7 +53325,7 @@ TitleCard_LevelGfx:
 		dc.l ArtKosM_LBZTitleCard
 		dc.l ArtKosM_AIZTitleCard
 		dc.l ArtKosM_AIZTitleCard
-		dc.l ArtKosM_AIZTitleCard
+		dc.l ArtKosM_LRZTitleCard
 		dc.l ArtKosM_AIZTitleCard
 		dc.l ArtKosM_AIZTitleCard
 		dc.l ArtKosM_AIZTitleCard
@@ -54447,8 +54457,8 @@ Offs_LoadEnemyArt:
 		dc.w PLCKosM_LBZ-Offs_LoadEnemyArt
 		dc.w PLCKosM_LBZ-Offs_LoadEnemyArt
 		dc.w PLCKosM_LBZ-Offs_LoadEnemyArt
-		dc.w PLCKosM_LBZ-Offs_LoadEnemyArt
-		dc.w PLCKosM_LBZ-Offs_LoadEnemyArt
+		dc.w PLCKosM_LRZ-Offs_LoadEnemyArt
+		dc.w PLCKosM_LRZ-Offs_LoadEnemyArt
 		dc.w PLCKosM_LBZ-Offs_LoadEnemyArt
 		dc.w PLCKosM_LBZ-Offs_LoadEnemyArt
 		dc.w PLCKosM_LBZ-Offs_LoadEnemyArt
@@ -54510,6 +54520,9 @@ PLCKosM_LBZ: plrlistheader
 		plreq ArtTile_Ribot, ArtKosM_Ribot
 		plreq ArtTile_Corkey, ArtKosM_Corkey
 PLCKosM_LBZ_End
+
+PLCKosM_LRZ: plrlistheader
+PLCKosM_LRZ_End
 
 ; ---------------------------------------------------------------------------
 
@@ -67528,10 +67541,10 @@ LevelEventArray:dc.l	AIZ1_ScreenEvent,	AIZ1_BackgroundEvent
 		dc.l	NoScreenInit,		NoBackgroundInit
 		dc.l	NoScreenEvent,		NoBackgroundEvent
 		dc.l	NoScreenEvent,		NoBackgroundEvent
-		dc.l	NoScreenInit,		NoBackgroundInit
-		dc.l	NoScreenInit,		NoBackgroundInit
-		dc.l	NoScreenEvent,		NoBackgroundEvent
-		dc.l	NoScreenEvent,		NoBackgroundEvent
+		dc.l	LRZ1_ScreenInit,	LRZ1_BackgroundInit
+		dc.l	LRZ2_ScreenInit,	LRZ2_BackgroundInit
+		dc.l	LRZ1_ScreenEvent,	LRZ1_BackgroundEvent
+		dc.l	LRZ2_ScreenEvent,	LRZ2_BackgroundEvent
 		dc.l	NoScreenInit,		NoBackgroundInit
 		dc.l	NoScreenInit,		NoBackgroundInit
 		dc.l	NoScreenEvent,		NoBackgroundEvent
@@ -104758,6 +104771,7 @@ Player_Load_PLC:
 Player_Load_PLC_Index:
 		dc.l Sonic_Load_PLC
 		dc.l Tails_Load_PLC
+		dc.l Knuckles_Load_PLC
 
 ; =============== S U B R O U T I N E =======================================
 
@@ -104782,6 +104796,12 @@ PLCLoad_Animals_Index:
 		dc.w PLC_Animals_FBZ-PLCLoad_Animals_Index
 		dc.w PLC_Animals_ICZ-PLCLoad_Animals_Index
 		dc.w PLC_Animals_LBZ-PLCLoad_Animals_Index
+		dc.w PLC_Animals_AIZ-PLCLoad_Animals_Index
+		dc.w PLC_Animals_AIZ-PLCLoad_Animals_Index
+		dc.w PLC_Animals_AIZ-PLCLoad_Animals_Index
+		dc.w PLC_Animals_AIZ-PLCLoad_Animals_Index
+		dc.w PLC_Animals_AIZ-PLCLoad_Animals_Index
+		dc.w PLC_Animals_AIZ-PLCLoad_Animals_Index
 PLC_Animals_AIZ: plrlistheader
 		plreq ArtTile_Animals1, ArtNem_BlueFlicky
 		plreq ArtTile_Animals2, ArtNem_Chicken
@@ -115707,8 +115727,8 @@ LevelLoadBlock:
 	levartptrs PLCID_28, PLCID_28, PalID_MHZ2,	ArtKosM_MHZ,           ArtKosM_MHZ,             MHZ_16x16_Kos,            MHZ_16x16_Kos,            MHZ_128x128_Kos,         MHZ_128x128_Kos			; MUSHROOM HILL ZONE ACT 2 (unused)
 	levartptrs PLCID_0B, PLCID_0B, PalID_AIZIntro,	AIZ1_8x8_Primary_KosM, AIZ1_8x8_Secondary_KosM, AIZ1_16x16_Secondary_Kos, AIZ1_16x16_Secondary_Kos, AIZ1_128x128_Kos,        AIZ1_128x128_Kos			; SANDOPOLIS ZONE ACT 1 (unused)
 	levartptrs PLCID_0C, PLCID_0C, PalID_AIZFire,	AIZ1_8x8_Primary_KosM, AIZ1_8x8_Secondary_KosM, AIZ1_16x16_Secondary_Kos, AIZ1_16x16_Secondary_Kos, AIZ1_128x128_Kos,        AIZ1_128x128_Kos			; SANDOPOLIS ZONE ACT 2 (unused)
-	levartptrs PLCID_2E, PLCID_2E, PalID_LRZ1,	ArtKosM_LRZ,           ArtKosM_LRZ,             LRZ_16x16_Kos,            LRZ_16x16_Kos,            LRZ_128x128_Kos,         LRZ_128x128_Kos			; LAVA REEF ZONE ACT 1 (unused)
-	levartptrs PLCID_30, PLCID_30, PalID_LRZ2,	ArtKosM_LRZ,           ArtKosM_LRZ,             LRZ_16x16_Kos,            LRZ_16x16_Kos,            LRZ_128x128_Kos,         LRZ_128x128_Kos			; LAVA REEF ZONE ACT 2 (unused)
+	levartptrs PLCID_2E, PLCID_2E, PalID_LRZ1,	ArtKosM_LRZ_Primary,   ArtKosM_LRZ1_Secondary,  LRZ_16x16_Primary_Kos,    LRZ1_16x16_Secondary_Kos, LRZ_128x128_Primary_Kos, LRZ1_128x128_Secondary_Kos		; LAVA REEF ZONE ACT 1 (unused)
+	levartptrs PLCID_30, PLCID_30, PalID_LRZ2,	ArtKosM_LRZ_Primary,   ArtKosM_LRZ2_Secondary,  LRZ_16x16_Primary_Kos,    LRZ2_16x16_Secondary_Kos, LRZ_128x128_Primary_Kos, LRZ2_128x128_Secondary_Kos		; LAVA REEF ZONE ACT 2 (unused)
 	levartptrs PLCID_0B, PLCID_0B, PalID_AIZIntro,	AIZ1_8x8_Primary_KosM, AIZ1_8x8_Secondary_KosM, AIZ1_16x16_Secondary_Kos, AIZ1_16x16_Secondary_Kos, AIZ1_128x128_Kos,        AIZ1_128x128_Kos			; SKY SANCTUARY ZONE (SONIC/TAILS) (unused)
 	levartptrs PLCID_0C, PLCID_0C, PalID_AIZFire,	AIZ1_8x8_Primary_KosM, AIZ1_8x8_Secondary_KosM, AIZ1_16x16_Secondary_Kos, AIZ1_16x16_Secondary_Kos, AIZ1_128x128_Kos,        AIZ1_128x128_Kos			; SKY SANCTUARY ZONE (KNUCKLES) (unused)
 	levartptrs PLCID_0B, PLCID_0B, PalID_AIZIntro,	AIZ1_8x8_Primary_KosM, AIZ1_8x8_Secondary_KosM, AIZ1_16x16_Secondary_Kos, AIZ1_16x16_Secondary_Kos, AIZ1_128x128_Kos,        AIZ1_128x128_Kos			; DEATH EGG ZONE ACT 1 (unused)
@@ -115877,7 +115897,7 @@ PLCID_7A:	plcptr PLC_78_79_7A_7B				; Boss ship and explosion (unused)
 PLCID_7B:	plcptr PLC_78_79_7A_7B				; Boss ship and explosion (unused)
 
 PLC_00: plrlistheader
-		plreq ArtTile_PlayerLifeIcon, ArtNem_SonicLifeIcon
+		plreq ArtTile_PlayerLifeIcon, ArtNem_KnucklesLifeIcon
 		plreq ArtTile_Ring, ArtNem_RingHUDText
 		plreq ArtTile_StarPost, ArtNem_EnemyPtsStarPost
 		plreq ArtTile_Monitors, ArtNem_Monitors
@@ -117428,8 +117448,8 @@ SolidIndexes:
 		dc.l Solid_ALZ
 		dc.l Solid_ALZ
 		dc.l Solid_ALZ
-		dc.l Solid_ALZ
-		dc.l Solid_ALZ
+		dc.l Solid_LRZ1
+		dc.l Solid_LRZ2
 		dc.l Solid_ALZ
 		dc.l Solid_ALZ
 		dc.l Solid_ALZ
@@ -117533,8 +117553,8 @@ LevelPtrs:
 		dc.l Layout_ALZ
 		dc.l Layout_ALZ
 		dc.l Layout_ALZ
-		dc.l Layout_ALZ
-		dc.l Layout_ALZ
+		dc.l Layout_LRZ1
+		dc.l Layout_LRZ2
 		dc.l Layout_ALZ
 		dc.l Layout_ALZ
 		dc.l Layout_ALZ
@@ -117984,8 +118004,6 @@ ArtUnc_AniLBZ2_0:
 ArtUnc_AniLBZ2_1:
 		binclude "Levels/LBZ/Animated Tiles/Act2 1.unc"
 		even
-ArtUnc_AniLRZ__BG:
-ArtUnc_AniLRZ__BG2:
 ArtUnc_AniALZ:
 		binclude "Levels/ALZ/Animated Tiles/0.unc"
 		even
@@ -119728,5 +119746,6 @@ Slots_16x16_Kos:
 ArtKosM_Slots:
 Slots_128x128_Kos:
 		org $200000
+		include	"obj_knuckles.asm"
 EndOfROM:
 		END

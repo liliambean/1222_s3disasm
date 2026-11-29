@@ -11,7 +11,7 @@ PalID_S2Title:		palptr Pal_S2Title,		Normal_palette_line_2,	$20	; $01
 PalID_S2LevSel:		palptr Pal_S2LevSel,		Normal_palette,		$80	; $02
 PalID_SonicTails:	palptr Pal_SonicTails,		Normal_palette,		$20	; $03
 PalID_S2Menu:		palptr Pal_S2Menu,		Normal_palette,		$80	; $04
-PalID_Knuckles:		palptr Pal_Knuckles,		Normal_palette_line_2,	$20	; $05
+PalID_Knuckles:		palptr Pal_Knuckles,		Normal_palette,		$20	; $05
 PalID_S2Sega_2:		palptr Pal_S2Sega,		Normal_palette,		$80	; $06
 PalID_S2Sega_3:		palptr Pal_S2Sega,		Normal_palette,		$80	; $07
 PalID_S2Sega_4:		palptr Pal_S2Sega,		Normal_palette,		$80	; $08
@@ -34,8 +34,8 @@ PalID_MHZ1:		palptr Pal_ALZ,			Normal_palette_line_2,	$60	; $18
 PalID_MHZ2:		palptr Pal_ALZ,			Normal_palette_line_2,	$60	; $19
 PalID_SOZ1:		palptr Pal_ALZ,			Normal_palette_line_2,	$60	; $1A
 PalID_SOZ2:		palptr Pal_ALZ,			Normal_palette_line_2,	$60	; $1B
-PalID_LRZ1:		palptr Pal_ALZ,			Normal_palette_line_2,	$60	; $1C
-PalID_LRZ2:		palptr Pal_ALZ,			Normal_palette_line_2,	$60	; $1D
+PalID_LRZ1:		palptr Pal_LRZ1,		Normal_palette_line_2,	$60	; $1C
+PalID_LRZ2:		palptr Pal_LRZ2,		Normal_palette_line_2,	$60	; $1D
 PalID_SSZ1:		palptr Pal_ALZ,			Normal_palette_line_2,	$60	; $1E
 PalID_SSZ2:		palptr Pal_ALZ,			Normal_palette_line_2,	$60	; $1F
 PalID_DEZ1:		palptr Pal_ALZ,			Normal_palette_line_2,	$60	; $20

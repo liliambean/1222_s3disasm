@@ -12,7 +12,7 @@ Map_TitleCard_:
 		dc.w Map_TitleCard_LBZ-Map_TitleCard_
 		dc.w Map_TitleCard_Blank-Map_TitleCard_
 		dc.w Map_TitleCard_Blank-Map_TitleCard_
-		dc.w Map_TitleCard_Blank-Map_TitleCard_
+		dc.w Map_TitleCard_LRZ-Map_TitleCard_
 		dc.w Map_TitleCard_Blank-Map_TitleCard_
 		dc.w Map_TitleCard_Blank-Map_TitleCard_
 		dc.w Map_TitleCard_Blank-Map_TitleCard_
@@ -127,6 +127,15 @@ Map_TitleCard_LBZ:dc.w $A
 		dc.b    0,   6, $85, $4D,   0, $50
 		dc.b    0,   6, $85, $68,   0, $60
 		dc.b    0,   6, $85, $1C,   0, $70
+Map_TitleCard_LRZ:dc.w 8
+		dc.b    0,   2, $85, $59,   0,   0
+		dc.b    0,   6, $85, $4D,   0,   8
+		dc.b    0,   6, $85, $62,   0, $18
+		dc.b    0,   6, $85, $4D,   0, $28
+		dc.b    0,   6, $85, $5C,   0, $40
+		dc.b    0,   6, $85, $1C,   0, $50
+		dc.b    0,   6, $85, $1C,   0, $60
+		dc.b    0,   6, $85, $53,   0, $70
 Map_TitleCard_Competition:dc.w 9
 		dc.b  $EC,  $F, $85,   0, $FF, $C4
 		dc.b  $EC,  $F, $85, $10, $FF, $E4
