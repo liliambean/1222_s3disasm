@@ -22,6 +22,13 @@ FixMusicAndSFXDataBugs = 0
 SonicDriverVer = 3 ; Tell SMPS2ASM that we are targeting Sonic 3's sound driver
 		include "Sound/_smps2asm_inc.asm"
 
+Ring_external_RAM = $FE0000
+
+Target_4MB = 1
+; If 1, builds a speculative 32 megabit ROM based on leftover data in the Dec 22 prototype ROM.
+; Resulting ROM is bit-perfect from $00B1DE to $040000 and from $0A0000 to $0C71A0
+; If 2, the resulting ROM will not be bit perfect, but rings will work without external RAM.
+
 FixBugs = 0
 ; If 1, fixes multiple bugs within the game
 
@@ -4993,7 +5000,7 @@ loc_384E:
 		move.l	#Obj_TitleTailsPlane,(Dynamic_object_RAM+(object_size*3)).w		; Load all applicable title objects
 		moveq	#PLCID_00,d0
 		bsr.w	Load_PLC_2
-	if 0
+	if Target_4MB
 		; Sonic 2 Beta 4 reveals that these were the original instructions.
 		; The original source code may have been able to produce debug builds with this enabled.
 		move.w	#$101,(Level_select_flag).w
@@ -5744,7 +5751,13 @@ loc_471E:
 		; Useless code. Player_mode has not been set yet, and level $D00 has the same PLCs as level 0
 		bne.s	loc_4736
 		cmpi.w	#2,(Player_mode).w		; If level is Angel Island 1
+	if Target_4MB
+		; Speculation: LoadLevelLoadBlock2 and AIZ1_Resize were updated with this change.
+		; It's likely to have been simultaneously applied across the entire game.
+		bhs.s	loc_4732
+	else
 		beq.s	loc_4732
+	endif
 		tst.b	(Last_star_post_hit).w			; If character is Sonic
 		beq.s	loc_4736				; And no starpost is set
 
@@ -5771,7 +5784,13 @@ loc_4756:
 		cmpi.w	#0,(Current_zone_and_act).w
 		bne.s	loc_4782
 		cmpi.w	#2,(Player_mode).w
+	if Target_4MB
+		; Speculation: LoadLevelLoadBlock2 and AIZ1_Resize were updated with this change.
+		; It's likely to have been simultaneously applied across the entire game.
+		bhs.s	loc_4782
+	else
 		beq.s	loc_4782
+	endif
 		moveq	#PLCID_01,d0					; If in AIZ intro
 		jsr	(Load_PLC_2).l
 		moveq	#PLCID_0A,d0
@@ -5783,6 +5802,13 @@ loc_4782:
 		moveq	#PLCID_06,d0
 		tst.w	(Competition_mode).w
 		bne.s	loc_4796
+	if Target_4MB
+		; Speculation: It is likely this change was made, given that Knuckles is playable.
+		; This helps place LoadSolids where it should be, and explains a later change in Offs_PLC.
+		moveq	#PLCID_05,d0
+		cmpi.w	#3,(Player_mode).w
+		beq.s	loc_4796
+	endif
 		moveq	#PLCID_01,d0
 		cmpi.w	#2,(Player_mode).w
 		bne.s	loc_4796
@@ -5840,6 +5866,15 @@ loc_4886:
 		clr.w	(DMA_queue).w
 		move.l	#DMA_queue,(DMA_queue_slot).w
 		moveq	#PalID_SonicTails,d0
+	if Target_4MB
+		; Speculation: It is likely this change was made, given that Knuckles is playable.
+		; A small change to PalPoint is necessary in order for this to work properly.
+		cmpi.w	#3,(Player_mode).w
+		bne.s	loc_48A2
+		moveq	#PalID_Knuckles,d0
+	endif
+
+loc_48A2:
 		bsr.w	LoadPalette_Immediate
 		bsr.w	CheckLevelForWater
 		clearRAM	Water_palette_line_2,(Water_palette_end-Water_palette_line_2)
@@ -5861,7 +5896,13 @@ loc_48BA:
 		tst.w	(Current_zone_and_act).w
 		bne.s	loc_48F2
 		cmpi.w	#2,(Player_mode).w
+	if Target_4MB
+		; Speculation: LoadLevelLoadBlock2 and AIZ1_Resize were updated with this change.
+		; It's likely to have been simultaneously applied across the entire game.
+		bhs.s	loc_48F2
+	else
 		beq.s	loc_48F2
+	endif
 		tst.b	(Last_star_post_hit).w
 		beq.s	loc_4934
 
@@ -6016,6 +6057,15 @@ LevelLoop:
 		bsr.w	Handle_Onscreen_Water_Height
 		bsr.w	UpdateWaterSurface
 		jsr	(Load_Rings).l
+	if Target_4MB
+		; Speculation: It is likely this change was made, given that Lava Reef Zone is playable.
+		; This helps place LoadSolids where it should be, and changes to the routine corroborate it.
+		cmpi.b	#9,(Current_zone).w
+		bne.s	Level_NotLRZ
+		jsr	(Draw_LRZ_Special_Rock_Sprites).l
+	endif
+
+Level_NotLRZ:
 		jsr	(Animate_Tiles).l
 		bsr.w	Process_Nem_Queue_Init
 		jsr	(Process_Kos_Module_Queue).l
@@ -6221,7 +6271,13 @@ SpawnLevelMainSprites:
 		cmpi.w	#0,(Current_zone_and_act).w
 		bne.s	loc_4DFE
 		cmpi.w	#2,(Player_mode).w
+	if Target_4MB
+		; Speculation: LoadLevelLoadBlock2 and AIZ1_Resize were updated with this change.
+		; It's likely to have been simultaneously applied across the entire game.
+		bhs.s	locret_4DFC
+	else
 		beq.s	locret_4DFC
+	endif
 		move.l	#Obj_AIZPlaneIntro,(Dynamic_object_RAM+(object_size*2)).w
 		clr.b	(Level_started_flag).w
 		rts
@@ -6397,7 +6453,12 @@ loc_4FE6:
 ; ---------------------------------------------------------------------------
 
 loc_5008:
+	if Target_4MB
+		; Speculation: It is likely this change was made, given that Knuckles is playable.
+		move.l	#Obj_Knuckles,(Player_1).w
+	else
 		move.l	#Obj_Sonic,(Player_1).w
+	endif
 		move.l	#Obj_DashDust,(Dust).w
 		rts
 ; ---------------------------------------------------------------------------
@@ -7491,8 +7552,11 @@ loc_5A18:
 
 ; ---------------------------------------------------------------------------
 S2_DemoDat_AIZ:
+	if ~~Target_4MB
+		; This change is necessary to place CheckLevelForWater where it should be.
 		binclude "Levels/AIZ/Demodata/1 Proto.bin"
 		even
+	endif
 
 ; =============== S U B R O U T I N E =======================================
 
@@ -7501,7 +7565,13 @@ LoadLevelLoadBlock:
 		move.w	(Current_zone_and_act).w,d0
 		bne.s	loc_5E38
 		cmpi.w	#2,(Player_mode).w
+	if Target_4MB
+		; Speculation: LoadLevelLoadBlock2 and AIZ1_Resize were updated with this change.
+		; It's likely to have been simultaneously applied across the entire game.
+		bhs.s	loc_5E34
+	else
 		beq.s	loc_5E34
+	endif
 		tst.b	(Last_star_post_hit).w
 		beq.s	loc_5E38
 
@@ -8470,6 +8540,12 @@ loc_696C:
 		clr.l	(Camera_X_pos).w
 		clr.l	(Camera_Y_pos).w
 		clr.l	(Save_pointer).w
+	if Target_4MB
+		; Speculation: This line, along with the changes to Pick/DrawCharacterNumber and to the
+		; special stage, help place KosArt_To_VDP where it should be. 0408 clears a couple more
+		; variables here, but specifically this one is responsible for the Doilus Stage bug.
+		clr.b	(Last_star_post_hit).w
+	endif
 		move.w	#(1<<8)|1,(Level_select_flag).w
 		move.w	#(1<<8)|1,(Debug_cheat_flag).w
 		clr.w	(Level_select_cheat_counter).w
@@ -8548,12 +8624,35 @@ LS_Level_Order:
 		dc.w  $201	; MGZ act 2
 		dc.w  $300	; CNZ act 1
 		dc.w  $301	; CNZ act 2
+	if Target_4MB
+		; Rampant speculation, but likely since the focus would no longer be on testing the 2P mode.
+		; The changes proposed in Pick/DrawCharacterNumber support this, but it leaves no possibility
+		; that the text was updated at this point.
+		dc.w  $400	; FBZ act 1
+		dc.w  $401	; FBZ act 2
+	else
 		dc.w $5555	; FBZ act 1 (disabled)
 		dc.w $5555	; FBZ act 2 (disabled)
+	endif
 		dc.w  $500	; ICZ act 1
 		dc.w  $501	; ICZ act 2
 		dc.w  $600	; LBZ act 1
 		dc.w  $601	; LBZ act 2
+	if Target_4MB
+		; Speculation, see above.
+		dc.w  $700	; MHZ act 1
+		dc.w  $701	; MHZ act 2
+		dc.w  $800	; SOZ act 1
+		dc.w  $801	; SOZ act 2
+		dc.w  $900	; LRZ act 1
+		dc.w  $901	; LRZ act 2
+		dc.w  $A00	; SSZ act 1
+		dc.w  $B00	; DEZ act 1
+		dc.w  $B01	; DEZ act 2
+		dc.w $1300	; Bonus Stage
+		dc.w $1400	; Bonus Stage
+		dc.w $1500	; Bonus Stage
+	else
 		dc.w $5555	; MHZ act 1 (disabled)
 		dc.w $5555	; MHZ act 2 (disabled)
 		dc.w $5555	; SOZ act 1 (disabled)
@@ -8566,6 +8665,7 @@ LS_Level_Order:
 		dc.w $1300	; 2P VS (Bonus Stage)
 		dc.w $5555	; Bonus Stage (disabled)
 		dc.w $5555	; Bonus Stage (disabled)
+	endif
 		dc.w $4000	; Special Stage 1
 		dc.w $4001	; Special Stage 2
 		dc.w $FFFF	; Sound Test
@@ -8745,6 +8845,16 @@ LevelSelect_SwitchTable:
 ; ---------------------------------------------------------------------------
 
 LevelSelect_PickCharacterNumber:
+	if Target_4MB
+		; Speculation: replace this routine with the 0408/final version, since the focus would
+		; no longer be on testing the 2P mode, but rather Knuckles.
+		btst	#button_C,(Ctrl_1_pressed).w
+		beq.s	locret_6C70
+		addq.w	#1,(Player_option).w
+		cmpi.w	#4,(Player_option).w
+		blo.s	locret_6C70
+		move.w	#0,(Player_option).w
+	else
 		btst	#button_C,(Ctrl_1_pressed).w
 		beq.s	loc_6C56
 		addq.b	#1,(P1_character).w
@@ -8759,6 +8869,7 @@ loc_6C56:
 		cmpi.b	#3,(P2_character).w
 		blo.s	locret_6C70
 		move.b	#0,(P2_character).w
+	endif
 
 locret_6C70:
 		rts
@@ -8830,11 +8941,18 @@ loc_6D06:
 ; ---------------------------------------------------------------------------
 
 LevelSelect_DrawCharacterNumber:
+	if Target_4MB
+		; Speculation: replace this routine with the 0408/final version, since the focus would
+		; no longer be on testing the 2P mode, but rather Knuckles.
+		move.l	#vdpComm(VRAM_Plane_A_Name_Table+$19C,VRAM,WRITE),(VDP_control_port).l
+		move.w	(Player_option).w,d0
+	else
 		move.l	#vdpComm(VRAM_Plane_A_Name_Table+$1B8,VRAM,WRITE),(VDP_control_port).l
 		move.b	(P1_character).w,d0
 		bsr.s	LevelSelect_DrawContinued
 		move.l	#vdpComm(VRAM_Plane_A_Name_Table+$1C0,VRAM,WRITE),(VDP_control_port).l
 		move.b	(P2_character).w,d0
+	endif
 		bra.s	LevelSelect_DrawContinued
 ; End of function LevelSelect_MarkFields
 
@@ -9161,6 +9279,21 @@ SpecialStage:
 loc_7546:
 		move.w	(a1)+,(a2)+
 		dbf	d0,loc_7546
+	if Target_4MB
+		; Speculation: It is likely this change was made, given that Knuckles is playable.
+		; Along with the level select changes, this helps place KosArt_To_VDP where it should be.
+		cmpi.w	#3,(Player_option).w
+		bne.s	loc_754C
+		lea	(Pal_SStage_Knux).l,a1
+		lea	(Target_palette+$10).w,a2
+		move.w	#bytesToWcnt($10),d0
+
+	.loop:
+		move.w	(a1)+,(a2)+
+		dbf	d0,.loop
+	endif
+
+loc_754C:
 		move.l	#vdpComm(tiles_to_bytes($000),VRAM,WRITE),(VDP_control_port).l
 		lea	(ArtNem_SStageLayout).l,a0
 		bsr.w	Nem_Decomp
@@ -9497,6 +9630,13 @@ SS_Pal_Map_Ptrs:
 Pal_SStage_Main:
 		binclude "General/Special Stage/Palettes/Main.bin"
 		even
+	if Target_4MB
+		; Speculation: It is likely this change was made, given that Knuckles is playable.
+		; Along with the level select changes, this helps place KosArt_To_VDP where it should be.
+Pal_SStage_Knux:
+		binclude "General/Special Stage/Palettes/Knux Patch.bin"
+		even
+	endif
 Pal_SStage_1:
 		binclude "General/Special Stage/Palettes/3-1.bin"
 		even
@@ -9742,6 +9882,16 @@ Obj_SStage_7F1C:
 		move.w	a0,$3E(a1)
 
 loc_7F6C:
+	if Target_4MB
+		; Speculation: It is likely this change was made, given that Knuckles is playable.
+		; Along with the level select changes, this helps place KosArt_To_VDP where it should be.
+		cmpi.w	#3,(Player_option).w
+		bne.s	.done
+		move.l	#Map_SStageKnuckles,mappings(a0)
+		move.w	#make_art_tile(ArtTile_SStage_Player1,0,1),art_tile(a0)
+	endif
+
+	.done:
 		move.w	#$A0,$30(a0)
 		move.w	#$70,$32(a0)
 		move.w	#0,$34(a0)
@@ -9852,8 +10002,24 @@ loc_80A2:
 		lea	(PLC_SStageTails).l,a2
 		move.l	#ArtUnc_SStageTails,d6
 		move.w	#tiles_to_bytes(ArtTile_SStage_Player2),d4
+	if Target_4MB
+		; Speculation: It is likely this change was made, given that Knuckles is playable.
+		; Along with the level select changes, this helps place KosArt_To_VDP where it should be.
+		bra.s	loc_80D8.done
+; ---------------------------------------------------------------------------
+	endif
 
 loc_80D8:
+	if Target_4MB
+		; Speculation, see above.
+		cmpi.w	#3,(Player_option).w
+		bne.s	.done
+		lea	(PLC_SStageKnuckles).l,a2
+		move.l	#ArtUnc_SStageKnuckles,d6
+		move.w	#tiles_to_bytes(ArtTile_SStage_Player1),d4
+	endif
+
+	.done:
 		moveq	#0,d0
 		move.b	mapping_frame(a0),d0
 		cmp.b	$3A(a0),d0
@@ -13754,7 +13920,13 @@ loc_B5F8:
 
 
 SRAM_Load:
+	if Target_4MB
+		; In S3A, SRAM is always on after this point, which masks the bottom half of the ROM.
+		; All of the changes in this section deal with turning SRAM on and off as needed.
+		clr.w	(SRAM_mask_interrupts_flag).w
+	else
 		move.b	#1,(SRAM_access_flag).l
+	endif
 		lea	(SRAM_competition).l,a0
 		lea	(SRAM_competition_backup).l,a1
 		lea	(Competition_saved_data).w,a2
@@ -13769,7 +13941,7 @@ SRAM_Load:
 loc_B66A:
 		move.w	(a0)+,(a1)+		; Reset the general save data to the default
 		dbf	d0,loc_B66A
-		jsr	Write_SaveGeneral(pc)	; Write default data back to SRAM
+		jsr	Write_SaveGeneral2(pc)	; Write default data back to SRAM
 
 loc_B674:
 		lea	(SRAM_S3game).l,a0
@@ -13833,6 +14005,14 @@ Get_From_SRAM:
 
 
 Read_SRAM:
+	if Target_4MB
+		tst.w	(SRAM_mask_interrupts_flag).w
+		beq.s	loc_B39E
+		move	#$2700,sr
+
+loc_B39E:
+		move.b	#1,(SRAM_access_flag).l
+	endif
 		movea.l	a2,a6
 		move.w	d0,d6
 
@@ -13841,6 +14021,14 @@ loc_B74A:
 		move.w	d3,(a2)+		; Read data from SRAM
 		addq.w	#4,a0
 		dbf	d0,loc_B74A
+	if Target_4MB
+		move.b	#0,(SRAM_access_flag).l
+		tst.w	(SRAM_mask_interrupts_flag).w
+		beq.s	loc_B3AE
+		move	#$2300,sr
+	endif
+
+loc_B3AE:
 		subq.w	#1,d6
 		bsr.s	Create_SRAMChecksum	; Get the checksum of the given data
 		cmp.w	(a6),d7		; Compare the result
@@ -13880,6 +14068,14 @@ Write_SRAM:
 		subq.w	#1,d6
 		bsr.s	Create_SRAMChecksum
 		move.w	d7,(a6)
+	if Target_4MB
+		tst.w	(SRAM_mask_interrupts_flag).w
+		beq.s	loc_B3D0
+		move	#$2700,sr
+
+loc_B3D0:
+		move.b	#1,(SRAM_access_flag).l
+	endif
 		movea.l	a2,a3
 		move.w	d0,d1
 
@@ -13894,6 +14090,14 @@ loc_B792:
 		movep.w	d2,0(a1)	; Copy data to backup SRAM
 		addq.w	#4,a1
 		dbf	d1,loc_B792
+	if Target_4MB
+		move.b	#0,(SRAM_access_flag).l
+		tst.w	(SRAM_mask_interrupts_flag).w
+		beq.s	locret_B3F6
+		move	#$2300,sr
+	endif
+
+locret_B3F6:
 		rts
 ; End of function Write_SRAM
 
@@ -13902,6 +14106,16 @@ loc_B792:
 
 
 Write_SaveGeneral:
+	if Target_4MB
+		st	(SRAM_mask_interrupts_flag).w
+	endif
+; End of function Write_SaveGeneral
+
+
+; =============== S U B R O U T I N E =======================================
+
+
+Write_SaveGeneral2:
 		move.l	a0,-(sp)
 		move.w	d7,-(sp)
 		lea	(SRAM_competition).l,a0		; Save general SRAM
@@ -13912,7 +14126,7 @@ Write_SaveGeneral:
 		move.w	(sp)+,d7
 		movea.l	(sp)+,a0
 		rts
-; End of function Write_SaveGeneral
+; End of function Write_SaveGeneral2
 
 
 ; =============== S U B R O U T I N E =======================================
@@ -13925,7 +14139,11 @@ Write_SaveGame:
 		lea	(SRAM_S3game_backup).l,a1		; Save game backup SRAM
 		lea	(Saved_data).w,a2	; Save game RAM
 		moveq	#bytesToWcnt(SRAM_S3game_size),d0
+	if Target_4MB
+		jsr	Write_SRAM(pc)
+	else
 		bsr.s	Write_SRAM
+	endif
 		move.w	(sp)+,d7
 		movea.l	(sp)+,a0
 		rts
@@ -13948,6 +14166,9 @@ SaveGame:
 		move.b	SaveGame_NextLevel(pc,d0.w),3(a1)
 		clr.b	7(a1)
 		clr.b	1(a1)
+	if Target_4MB
+		st	(SRAM_mask_interrupts_flag).w
+	endif
 		jsr	Write_SaveGame(pc)
 
 loc_B80A:
@@ -13988,6 +14209,9 @@ loc_B83C:
 		move.b	d0,7(a1)
 		lsr.l	#8,d0
 		move.b	d0,1(a1)
+	if Target_4MB
+		clr.w	(SRAM_mask_interrupts_flag).w
+	endif
 		jmp	Write_SaveGame(pc)
 ; ---------------------------------------------------------------------------
 
@@ -14805,7 +15029,13 @@ sub_C4CC:
 		bcc.s	loc_C4EA
 		moveq	#signextendB(sfx_Switch),d2
 		addq.w	#1,d0
+	if Target_4MB
+		; Allow selecting Knuckles in the Data Select!
+		; The art, mappings and palette are already set up for it since S3A.
+		cmpi.w	#3,d0
+	else
 		cmpi.w	#2,d0
+	endif
 		bls.s	loc_C4F6
 		moveq	#0,d0
 		bra.s	loc_C4F6
@@ -14817,7 +15047,12 @@ loc_C4EA:
 		moveq	#signextendB(sfx_Switch),d2
 		subq.w	#1,d0
 		bpl.s	loc_C4F6
+	if Target_4MB
+		; See above.
+		moveq	#3,d0
+	else
 		moveq	#2,d0
+	endif
 
 loc_C4F6:
 		tst.w	d2
@@ -16036,11 +16271,62 @@ loc_F7D6:
 loc_F7DC:
 		move.l	d0,(a1)+
 		dbf	d1,loc_F7DC
+	if Target_4MB==1
+		; Bizarrely, the ring layouts in this build are in the packed Sonic 2 format.
+		; The changes here attempt unpack the current stage's layout to external RAM,
+		; which is only available on a development system.
+		lea	(Ring_external_RAM).l,a1
+		move.w	#bytesToLcnt($800),d1
+
+	.loop:
+		move.l	d0,(a1)+
+		dbf	d1,.loop
+		move.l	#Ring_external_RAM,(Ring_start_addr_ROM).w
+	endif
 		move.w	(Current_zone_and_act).w,d0
 		ror.b	#1,d0
 		lsr.w	#5,d0
 		lea	(RingLocPtrs).l,a1
 		movea.l	(a1,d0.w),a1
+	if Target_4MB==1
+		; See above.
+		lea	(Ring_external_RAM+4).l,a2
+		moveq	#0,d5
+
+loc_F800:
+		move.w	(a1)+,d2
+		bmi.s	loc_F80A
+		move.w	(a1)+,d3
+		bmi.s	.check
+		move.w	d3,d0
+		rol.w	#4,d0
+		andi.w	#7,d0
+		andi.w	#$FFF,d3
+
+	.loop:
+		move.w	d2,(a2)+
+		move.w	d3,(a2)+
+		addi.w	#$18,d2
+		addq.w	#1,d5
+		dbf	d0,.loop
+		bra.s	loc_F800
+; ---------------------------------------------------------------------------
+
+	.check:
+		move.w	d3,d0
+		rol.w	#4,d0
+		andi.w	#7,d0
+		andi.w	#$FFF,d3
+
+	.loop2:
+		move.w	d2,(a2)+
+		move.w	d3,(a2)+
+		addi.w	#$18,d3
+		addq.w	#1,d5
+		dbf	d0,.loop2
+		bra.s	loc_F800
+; ---------------------------------------------------------------------------
+	else
 		move.l	a1,(Ring_start_addr_ROM).w
 		addq.w	#4,a1
 		moveq	#0,d5
@@ -16051,10 +16337,41 @@ loc_F800:
 		bmi.s	loc_F80A
 		addq.w	#1,d5
 		dbf	d0,loc_F800
+	endif
 
 loc_F80A:
 		move.w	d5,(Perfect_rings_left).w
 		move.w	#0,(Perfect_rings_flag).w
+	if Target_4MB==1
+		; See above.
+		moveq	#-1,d0
+		move.l	d0,(a2)+
+		subq.w	#1,a2
+		move.l	a2,(Ring_external_RAM+$800).l
+		lea	(Ring_external_RAM).l,a1
+		move.w	#$1FE,d3
+
+	.loop:
+		move.w	d3,d4
+		lea	4(a1),a2
+		move.w	(a1),d0
+
+	.loop2:
+		move.w	(a2),d1
+		beq.s	.next
+		cmp.w	d1,d0
+		bls.s	.next
+		move.l	(a2),d0
+		move.l	(a1),(a2)
+		move.l	d0,(a1)
+		swap	d0
+
+	.next:
+		addq.w	#4,a2
+		dbf	d4,.loop2
+		addq.w	#4,a1
+		dbf	d3,.loop
+	endif
 		rts
 ; End of function sub_F7C0
 
@@ -22634,6 +22951,10 @@ loc_13A44:
 		subq.w	#1,d5
 		bmi.s	locret_13A80
 		move.w	#tiles_to_bytes(ArtTile_Player_1),d4
+	if Target_4MB
+		; The changes here seem to anticipate Sonic's second art page introduced in S3&K.
+		move.l	#ArtUnc_Sonic,d6
+	endif
 
 loc_13A54:
 		moveq	#0,d1
@@ -22644,7 +22965,12 @@ loc_13A54:
 		addi.w	#$10,d3
 		andi.w	#$FFF,d1
 		lsl.l	#5,d1
+	if Target_4MB
+		; See above.
+		add.l	d6,d1
+	else
 		addi.l	#ArtUnc_Sonic,d1
+	endif
 		move.w	d4,d2
 		add.w	d3,d4
 		add.w	d3,d4
@@ -22662,7 +22988,15 @@ locret_13A80:
 Perform_Player_DPLC:
 		tst.b	character_id(a1)
 		beq.s	Sonic_Load_PLC2
+	if Target_4MB
+		; Add Knuckles' PLC routine here so objects can properly override his sprite.
+		; Curiously, it seems Player_Load_PLC_Index was NOT updated at this point.
+		cmpi.b	#1,character_id(a1)
+		beq.w	Tails_Load_PLC2
+		bra.w	Knuckles_Load_PLC2
+	else
 		bra.w	Tails_Load_PLC2
+	endif
 ; End of function Perform_Player_DPLC
 
 
@@ -27476,6 +27810,12 @@ loc_16EC2:
 locret_16EFA:
 		rts
 ; ---------------------------------------------------------------------------
+
+	if Target_4MB
+		; Knuckles! He's included separately because the diff goes insane otherwise.
+		include "s3_knuckles.asm"
+	endif
+; ---------------------------------------------------------------------------
 ; Small bubbles from Sonic's face while underwater
 ; ---------------------------------------------------------------------------
 Obj_AirCountdown:
@@ -29268,7 +29608,11 @@ loc_18F4A:
 		addi.w	#$E0,d0
 		cmp.w	y_pos(a0),d0
 		blo.s	loc_18F90
+	if Target_4MB
+		jsr	(Add_SpriteToCollisionResponseList).l
+	else
 		bsr.w	Add_SpriteToCollisionResponseList
+	endif
 		move.w	(Level_repeat_offset).w,d0
 		sub.w	d0,x_pos(a0)
 		bra.w	Draw_Sprite
@@ -29326,7 +29670,11 @@ loc_1900C:
 		sub.w	(Camera_X_pos_coarse_back).w,d0
 		cmpi.w	#$280,d0
 		bhi.w	loc_19028
+	if Target_4MB
+		jsr	(Add_SpriteToCollisionResponseList).l
+	else
 		bsr.w	Add_SpriteToCollisionResponseList
+	endif
 		bra.w	Draw_Sprite
 ; ---------------------------------------------------------------------------
 
@@ -31965,7 +32313,11 @@ LoadLevelLoadBlock2:
 		move.w	(Current_zone_and_act).w,d0
 		bne.s	loc_1A77A
 		cmpi.w	#2,(Player_mode).w
+	if Target_4MB
+		bhs.s	loc_1A776
+	else
 		beq.s	loc_1A776
+	endif
 		tst.b	(Last_star_post_hit).w
 		beq.s	loc_1A77A
 
@@ -32176,7 +32528,11 @@ loc_1A920:
 		tst.b	(Last_star_post_hit).w
 		bne.s	loc_1A958
 		cmpi.w	#2,(Player_mode).w
+	if Target_4MB
+		bhs.s	loc_1A958
+	else
 		beq.s	loc_1A958
+	endif
 		moveq	#PLCID_0B,d0
 		jsr	(Load_PLC).l
 
@@ -32197,7 +32553,11 @@ loc_1A96C:
 		tst.b	(Last_star_post_hit).w
 		bne.s	loc_1A9BE
 		cmpi.w	#2,(Player_mode).w
+	if Target_4MB
+		bhs.s	loc_1A9BE
+	else
 		beq.s	loc_1A9BE
+	endif
 		lea	(AIZ1_16x16_MainLevel_Kos).l,a1
 		lea	(Block_table+$268).w,a2
 		jsr	(Queue_Kos).l
@@ -32758,9 +33118,12 @@ loc_1AE82:
 
 
 Draw_LRZ_Special_Rock_Sprites:
+	if ~~Target_4MB
+		; Huh, this routine seems to have been disabled rather hastily...
 		rts
 ; ---------------------------------------------------------------------------
 
+	endif
 		moveq	#0,d0
 		move.b	(LRZ_rocks_routine).w,d0
 		move.w	Draw_LRZ_Special_Rock_Sprites_Index(pc,d0.w),d0
@@ -32773,6 +33136,11 @@ Draw_LRZ_Special_Rock_Sprites_Index:
 
 loc_1AE9C:
 		addq.b	#2,(LRZ_rocks_routine).w
+	if Target_4MB
+		; Here's why. When the rock layout was removed from the build, this instruction
+		; got thrown out with it, leaving the a1 register with a stale reference.
+		lea	(LRZ1_Rock_Placement).l,a1
+	endif
 		move.w	(Camera_X_pos).w,d4
 		subq.w	#8,d4
 		bhi.s	loc_1AEAE
@@ -67520,6 +67888,20 @@ LevelEventArray:dc.l	AIZ1_ScreenEvent,	AIZ1_BackgroundEvent
 		dc.l	LBZ2_ScreenInit,	LBZ2_BackgroundInit
 		dc.l	LBZ1_ScreenEvent,	LBZ1_BackgroundEvent
 		dc.l	LBZ2_ScreenEvent,	LBZ2_BackgroundEvent
+	if Target_4MB
+		dc.l	MHZ1_ScreenInit,	MHZ1_BackgroundInit
+		dc.l	MHZ1_ScreenInit,	MHZ1_BackgroundInit
+		dc.l	MHZ1_ScreenEvent,	MHZ1_BackgroundEvent
+		dc.l	MHZ1_ScreenEvent,	MHZ1_BackgroundEvent
+		dc.l	NoScreenInit,		NoBackgroundInit 
+		dc.l	NoScreenInit,		NoBackgroundInit 
+		dc.l	NoScreenEvent,		NoBackgroundEvent 
+		dc.l	NoScreenEvent,		NoBackgroundEvent 
+		dc.l	LRZ1_ScreenInit,	LRZ1_BackgroundInit
+		dc.l	LRZ1_ScreenInit,	LRZ1_BackgroundInit
+		dc.l	LRZ1_ScreenEvent,	LRZ1_BackgroundEvent
+		dc.l	LRZ1_ScreenEvent,	LRZ1_BackgroundEvent
+	else
 		dc.l	NoScreenInit,		NoBackgroundInit
 		dc.l	NoScreenInit,		NoBackgroundInit
 		dc.l	NoScreenEvent,		NoBackgroundEvent
@@ -67532,6 +67914,7 @@ LevelEventArray:dc.l	AIZ1_ScreenEvent,	AIZ1_BackgroundEvent
 		dc.l	NoScreenInit,		NoBackgroundInit
 		dc.l	NoScreenEvent,		NoBackgroundEvent
 		dc.l	NoScreenEvent,		NoBackgroundEvent
+	endif
 		dc.l	NoScreenInit,		NoBackgroundInit
 		dc.l	NoScreenInit,		NoBackgroundInit
 		dc.l	NoScreenEvent,		NoBackgroundEvent
@@ -76151,6 +76534,147 @@ LBZ2_CloudDeformArray:
 LBZ2_BGUWDeformRange:
 		dc.w      7,   1,   3,   1,   7
 ; ---------------------------------------------------------------------------
+
+	if Target_4MB
+		; The MHZ/LRZ screen events are just past the 1MB mark, and as such, were not captured
+		; in the special stage demo ROM. Luckily though, they seem to be unchanged from 1103.
+MHZ1_ScreenInit:
+		jsr	Reset_TileOffsetPositionActual(pc)
+		jmp	Refresh_PlaneFull(pc)
+; ---------------------------------------------------------------------------
+
+MHZ1_ScreenEvent:
+		jmp	DrawTilesAsYouMove(pc)
+; ---------------------------------------------------------------------------
+
+MHZ1_BackgroundInit:
+		jsr	MHZ_Deform(pc)
+		jsr	Reset_TileOffsetPositionEff(pc)
+		moveq	#0,d1
+		jsr	Refresh_PlaneFull(pc)
+		jmp	PlainDeformation(pc)
+; ---------------------------------------------------------------------------
+
+MHZ1_BackgroundEvent:
+		jsr	MHZ_Deform(pc)
+		lea	(Camera_Y_pos_BG_copy).w,a6
+		lea	(Camera_Y_pos_BG_rounded).w,a5
+		moveq	#0,d1
+		moveq	#$20,d6
+		jsr	Draw_TileRow(pc)
+		jmp	PlainDeformation(pc)
+
+; =============== S U B R O U T I N E =======================================
+
+
+MHZ_Deform:
+		move.w	(Camera_X_pos_copy).w,d0
+		asr.w	#1,d0
+		move.w	d0,(Camera_X_pos_BG_copy).w
+		move.w	(Camera_Y_pos_copy).w,d0
+		asr.w	#1,d0
+		move.w	d0,(Camera_Y_pos_BG_copy).w
+		rts
+; End of function MHZ_Deform
+
+; ---------------------------------------------------------------------------
+
+LRZ1_ScreenInit:
+		jsr	Reset_TileOffsetPositionActual(pc)
+		jmp	Refresh_PlaneFull(pc)
+; ---------------------------------------------------------------------------
+
+LRZ1_ScreenEvent:
+		move.w	(Screen_shake_offset).w,d0
+		add.w	d0,(Camera_Y_pos_copy).w
+		jmp	DrawTilesAsYouMove(pc)
+; ---------------------------------------------------------------------------
+
+LRZ1_BackgroundInit:
+		jsr	LRZ1_Deform(pc)
+		jsr	Reset_TileOffsetPositionEff(pc)
+		clr.l	(HScroll_table).w
+		move.w	d2,(HScroll_table+$006).w
+		clr.l	(HScroll_table+$008).w
+		lea	LRZ1_BGDrawArray(pc),a4
+		lea	(HScroll_table).w,a5
+		jsr	Refresh_PlaneTileDeform(pc)
+		lea	LRZ1_BGDeformArray(pc),a4
+		lea	(HScroll_table+$00C).w,a5
+		jmp	ApplyDeformation(pc)
+; ---------------------------------------------------------------------------
+
+LRZ1_BackgroundEvent:
+		jsr	LRZ1_Deform(pc)
+		lea	LRZ1_BGDrawArray(pc),a4
+		lea	(HScroll_table).w,a5
+		moveq	#$20,d6
+		moveq	#3,d5
+		jsr	Draw_BG(pc)
+		lea	LRZ1_BGDeformArray(pc),a4
+		lea	(HScroll_table+$00C).w,a5
+		jsr	ApplyDeformation(pc)
+		jmp	ShakeScreen_Setup(pc)
+
+; =============== S U B R O U T I N E =======================================
+
+
+LRZ1_Deform:
+		move.w	(Camera_Y_pos_copy).w,d0
+		move.w	(Screen_shake_offset).w,d1
+		sub.w	d1,d0
+		asr.w	#3,d0
+		add.w	d1,d0
+		move.w	d0,(Camera_Y_pos_BG_copy).w
+		move.w	(Camera_X_pos_copy).w,d0
+		swap	d0
+		clr.w	d0
+		asr.l	#3,d0
+		move.l	d0,d1
+		move.l	d0,d2
+		asr.l	#2,d0
+		swap	d1
+		move.w	d1,(Camera_X_pos_BG_copy).w
+		move.w	d1,(HScroll_table+$004).w
+		swap	d1
+		sub.l	d0,d1
+		swap	d1
+		move.w	d1,(Events_bg+$10).w
+		swap	d1
+		sub.l	d0,d1
+		swap	d1
+		move.w	d1,(Events_bg+$12).w
+		lea	(HScroll_table+$01C).w,a1
+		move.l	d2,d1
+		moveq	#7,d3
+
+loc_33D1C:
+		swap	d1
+		move.w	d1,-(a1)
+		swap	d1
+		add.l	d0,d1
+		dbf	d3,loc_33D1C
+		lea	(HScroll_table+$01C).w,a1
+		add.l	d0,d2
+		add.l	d0,d0
+		moveq	#4,d3
+
+loc_33D32:
+		swap	d2
+		move.w	d2,(a1)+
+		swap	d2
+		add.l	d0,d2
+		dbf	d3,loc_33D32
+		rts
+; End of function LRZ1_Deform
+
+; ---------------------------------------------------------------------------
+LRZ1_BGDrawArray:
+		dc.w    $B0,  $100, $7FFF
+LRZ1_BGDeformArray:
+		dc.w    $40,   $20,   $10,   $10,   $10,   $10,   $10,  $100,   $10,   $10,   $10,   $20, $7FFF
+; ---------------------------------------------------------------------------
+	endif
 
 Gumball_ScreenInit:
 		move.w	#$3FF,(Screen_Y_wrap_value).w
@@ -87255,7 +87779,7 @@ sub_49752:
 		add.w	d1,d2
 		move.w	d2,y_pos(a0)
 		lsl.w	#2,d0
-		move.l	off_49790(pc,d0.w),$30(a0)
+		move.l	off_4978C+4(pc,d0.w),$30(a0)
 		clr.b	anim_frame_timer(a0)
 
 locret_49782:
@@ -87272,12 +87796,9 @@ byte_49784:
 		dc.b -$28
 		dc.b -$28
 		dc.b    0
-		dc.b    0
-		dc.b    4
-		dc.b -$64
-		dc.b  $61
 		even
-off_49790:
+off_4978C:
+		dc.l byte_49C61
 		dc.l byte_49C61
 		dc.l byte_49C66
 		dc.l byte_49C6B
@@ -104782,6 +105303,17 @@ PLCLoad_Animals_Index:
 		dc.w PLC_Animals_FBZ-PLCLoad_Animals_Index
 		dc.w PLC_Animals_ICZ-PLCLoad_Animals_Index
 		dc.w PLC_Animals_LBZ-PLCLoad_Animals_Index
+	if Target_4MB
+		; Speculation: from the original ROM, we know the location of PLCLoad_AnimalsAndExplosion
+		; and Obj_Flybot767, and this change explains the extra distance between them.
+		; Extending this array prevents the Sonic & Knuckles stages from crashing on load.
+		dc.w PLC_Animals_MHZ-PLCLoad_Animals_Index
+		dc.w PLC_Animals_SOZ-PLCLoad_Animals_Index
+		dc.w PLC_Animals_LRZ-PLCLoad_Animals_Index
+		dc.w PLC_Animals_SSZ-PLCLoad_Animals_Index
+		dc.w PLC_Animals_DEZ-PLCLoad_Animals_Index
+		dc.w PLC_Animals_DDZ-PLCLoad_Animals_Index
+	endif
 PLC_Animals_AIZ: plrlistheader
 		plreq ArtTile_Animals1, ArtNem_BlueFlicky
 		plreq ArtTile_Animals2, ArtNem_Chicken
@@ -104816,6 +105348,39 @@ PLC_Animals_LBZ: plrlistheader
 		plreq ArtTile_Animals1, ArtNem_Squirrel
 		plreq ArtTile_Animals2, ArtNem_Chicken
 PLC_Animals_LBZ_End
+
+	if Target_4MB
+	; See above.
+PLC_Animals_MHZ: plrlistheader
+		plreq ArtTile_Animals1, ArtNem_Squirrel
+		plreq ArtTile_Animals2, ArtNem_Chicken
+PLC_Animals_MHZ_End
+
+PLC_Animals_SOZ: plrlistheader
+		plreq ArtTile_Animals1, ArtNem_Rabbit
+		plreq ArtTile_Animals2, ArtNem_Chicken
+PLC_Animals_SOZ_End
+
+PLC_Animals_LRZ: plrlistheader
+		plreq ArtTile_Animals1, ArtNem_BlueFlicky
+		plreq ArtTile_Animals2, ArtNem_Chicken
+PLC_Animals_LRZ_End
+
+PLC_Animals_SSZ: plrlistheader
+		plreq ArtTile_Animals1, ArtNem_Rabbit
+		plreq ArtTile_Animals2, ArtNem_Chicken
+PLC_Animals_SSZ_End
+
+PLC_Animals_DEZ: plrlistheader
+		plreq ArtTile_Animals1, ArtNem_Squirrel
+		plreq ArtTile_Animals2, ArtNem_Chicken
+PLC_Animals_DEZ_End
+
+PLC_Animals_DDZ: plrlistheader
+		plreq ArtTile_Animals1, ArtNem_Squirrel
+		plreq ArtTile_Animals2, ArtNem_Chicken
+PLC_Animals_DDZ_End
+	endif
 ; ---------------------------------------------------------------------------
 
 AddRings:
@@ -115703,12 +116268,12 @@ LevelLoadBlock:
 	levartptrs PLCID_20, PLCID_20, PalID_ICZ2,	ICZ_8x8_Primary_KosM,  ICZ2_8x8_Secondary_KosM, ICZ_16x16_Primary_Kos,    ICZ2_16x16_Secondary_Kos, ICZ_128x128_Primary_Kos, ICZ2_128x128_Secondary_Kos	; ICECAP ZONE ACT 2
 	levartptrs PLCID_22, PLCID_22, PalID_LBZ1,	LBZ_8x8_Primary_KosM,  LBZ1_8x8_Secondary_KosM, LBZ_16x16_Primary_Kos,    LBZ1_16x16_Secondary_Kos, LBZ1_128x128_Kos,        LBZ1_128x128_Kos			; LAUNCH BASE ZONE ACT 1
 	levartptrs PLCID_24, PLCID_25, PalID_LBZ2,	LBZ_8x8_Primary_KosM,  LBZ2_8x8_Secondary_KosM, LBZ_16x16_Primary_Kos,    LBZ2_16x16_Secondary_Kos, LBZ2_128x128_Kos,        LBZ2_128x128_Kos			; LAUNCH BASE ZONE ACT 2
-	levartptrs PLCID_26, PLCID_26, PalID_MHZ1,	ArtKosM_MHZ,           ArtKosM_MHZ,             MHZ_16x16_Kos,            MHZ_16x16_Kos,            MHZ_128x128_Kos,         MHZ_128x128_Kos			; MUSHROOM HILL ZONE ACT 1 (unused)
-	levartptrs PLCID_28, PLCID_28, PalID_MHZ2,	ArtKosM_MHZ,           ArtKosM_MHZ,             MHZ_16x16_Kos,            MHZ_16x16_Kos,            MHZ_128x128_Kos,         MHZ_128x128_Kos			; MUSHROOM HILL ZONE ACT 2 (unused)
+	levartptrs PLCID_26, PLCID_26, PalID_MHZ1,	MHZ1_8x8_KosM,         MHZ1_8x8_KosM,           MHZ1_16x16_Kos,           MHZ1_16x16_Kos,           MHZ1_128x128_Kos,        MHZ1_128x128_Kos			; MUSHROOM HILL ZONE ACT 1 (unused)
+	levartptrs PLCID_28, PLCID_28, PalID_MHZ2,	MHZ1_8x8_KosM,         MHZ1_8x8_KosM,           MHZ1_16x16_Kos,           MHZ1_16x16_Kos,           MHZ1_128x128_Kos,        MHZ1_128x128_Kos			; MUSHROOM HILL ZONE ACT 2 (unused)
 	levartptrs PLCID_0B, PLCID_0B, PalID_AIZIntro,	AIZ1_8x8_Primary_KosM, AIZ1_8x8_Secondary_KosM, AIZ1_16x16_Secondary_Kos, AIZ1_16x16_Secondary_Kos, AIZ1_128x128_Kos,        AIZ1_128x128_Kos			; SANDOPOLIS ZONE ACT 1 (unused)
 	levartptrs PLCID_0C, PLCID_0C, PalID_AIZFire,	AIZ1_8x8_Primary_KosM, AIZ1_8x8_Secondary_KosM, AIZ1_16x16_Secondary_Kos, AIZ1_16x16_Secondary_Kos, AIZ1_128x128_Kos,        AIZ1_128x128_Kos			; SANDOPOLIS ZONE ACT 2 (unused)
-	levartptrs PLCID_2E, PLCID_2E, PalID_LRZ1,	ArtKosM_LRZ,           ArtKosM_LRZ,             LRZ_16x16_Kos,            LRZ_16x16_Kos,            LRZ_128x128_Kos,         LRZ_128x128_Kos			; LAVA REEF ZONE ACT 1 (unused)
-	levartptrs PLCID_30, PLCID_30, PalID_LRZ2,	ArtKosM_LRZ,           ArtKosM_LRZ,             LRZ_16x16_Kos,            LRZ_16x16_Kos,            LRZ_128x128_Kos,         LRZ_128x128_Kos			; LAVA REEF ZONE ACT 2 (unused)
+	levartptrs PLCID_2E, PLCID_2E, PalID_LRZ1,	LRZ1_8x8_KosM,         LRZ1_8x8_KosM,           LRZ1_16x16_Kos,           LRZ1_16x16_Kos,           LRZ1_128x128_Kos,        LRZ1_128x128_Kos			; LAVA REEF ZONE ACT 1 (unused)
+	levartptrs PLCID_30, PLCID_30, PalID_LRZ2,	LRZ1_8x8_KosM,         LRZ1_8x8_KosM,           LRZ1_16x16_Kos,           LRZ1_16x16_Kos,           LRZ1_128x128_Kos,        LRZ1_128x128_Kos			; LAVA REEF ZONE ACT 2 (unused)
 	levartptrs PLCID_0B, PLCID_0B, PalID_AIZIntro,	AIZ1_8x8_Primary_KosM, AIZ1_8x8_Secondary_KosM, AIZ1_16x16_Secondary_Kos, AIZ1_16x16_Secondary_Kos, AIZ1_128x128_Kos,        AIZ1_128x128_Kos			; SKY SANCTUARY ZONE (SONIC/TAILS) (unused)
 	levartptrs PLCID_0C, PLCID_0C, PalID_AIZFire,	AIZ1_8x8_Primary_KosM, AIZ1_8x8_Secondary_KosM, AIZ1_16x16_Secondary_Kos, AIZ1_16x16_Secondary_Kos, AIZ1_128x128_Kos,        AIZ1_128x128_Kos			; SKY SANCTUARY ZONE (KNUCKLES) (unused)
 	levartptrs PLCID_0B, PLCID_0B, PalID_AIZIntro,	AIZ1_8x8_Primary_KosM, AIZ1_8x8_Secondary_KosM, AIZ1_16x16_Secondary_Kos, AIZ1_16x16_Secondary_Kos, AIZ1_128x128_Kos,        AIZ1_128x128_Kos			; DEATH EGG ZONE ACT 1 (unused)
@@ -115756,7 +116321,7 @@ PLCID_01:	plcptr PLC_01					; Sonic life icon/universal level graphics
 PLCID_02:	plcptr PLC_02					; Explosions + Squirrel/Flicky (unused)
 PLCID_03:	plcptr PLC_03					; Game Over text
 PLCID_04:	plcptr PLC_04					; Signpost art (unused)
-PLCID_05:	plcptr PLC_05					; Spikes and springs (unused)
+PLCID_05:	plcptr PLC_05					; Knuckles life icon/universal level graphics
 PLCID_06:	plcptr PLC_06					; 2P mode-specific art
 PLCID_07:	plcptr PLC_07					; Tails life icon/universal level graphics
 PLCID_08:	plcptr PLC_08					; Monitor art only
@@ -115797,26 +116362,26 @@ PLCID_2A:	plcptr PLC_26_Through_2D			; MHZ (SOZ1, unused)
 PLCID_2B:	plcptr PLC_26_Through_2D			; MHZ (SOZ1, unused)
 PLCID_2C:	plcptr PLC_26_Through_2D			; MHZ (SOZ2, unused)
 PLCID_2D:	plcptr PLC_26_Through_2D			; MHZ (SOZ2, unused)
-PLCID_2E:	plcptr PLC_2E_Through_41			; LRZ (used for act 1)
-PLCID_2F:	plcptr PLC_2E_Through_41			; LRZ (act 1, unused)
-PLCID_30:	plcptr PLC_2E_Through_41			; LRZ (used for act 2)
-PLCID_31:	plcptr PLC_2E_Through_41			; LRZ (act 2, unused)
-PLCID_32:	plcptr PLC_2E_Through_41			; LRZ (SSZ1, unused)
-PLCID_33:	plcptr PLC_2E_Through_41			; LRZ (SSZ1, unused)
-PLCID_34:	plcptr PLC_2E_Through_41			; LRZ (SSZ2, unused)
-PLCID_35:	plcptr PLC_2E_Through_41			; LRZ (SSZ2, unused)
-PLCID_36:	plcptr PLC_2E_Through_41			; LRZ (DEZ1, unused)
-PLCID_37:	plcptr PLC_2E_Through_41			; LRZ (DEZ1, unused)
-PLCID_38:	plcptr PLC_2E_Through_41			; LRZ (DEZ2, unused)
-PLCID_39:	plcptr PLC_2E_Through_41			; LRZ (DEZ2, unused)
-PLCID_3A:	plcptr PLC_2E_Through_41			; LRZ (DDZ1, unused)
-PLCID_3B:	plcptr PLC_2E_Through_41			; LRZ (DDZ1, unused)
-PLCID_3C:	plcptr PLC_2E_Through_41			; LRZ (DDZ2, unused)
-PLCID_3D:	plcptr PLC_2E_Through_41			; LRZ (DDZ2, unused)
-PLCID_3E:	plcptr PLC_2E_Through_41			; LRZ (ending 1, unused)
-PLCID_3F:	plcptr PLC_2E_Through_41			; LRZ (ending 1, unused)
-PLCID_40:	plcptr PLC_2E_Through_41			; LRZ (ending 2, unused)
-PLCID_41:	plcptr PLC_2E_Through_41			; LRZ (ending 2, unused)
+PLCID_2E:	plcptr PLC_2E_2F				; LRZ (used for act 1)
+PLCID_2F:	plcptr PLC_2E_2F				; LRZ (act 1, unused)
+PLCID_30:	plcptr PLC_30_Through_41			; LRZ (used for act 2)
+PLCID_31:	plcptr PLC_30_Through_41			; LRZ (act 2, unused)
+PLCID_32:	plcptr PLC_30_Through_41			; LRZ (SSZ1, unused)
+PLCID_33:	plcptr PLC_30_Through_41			; LRZ (SSZ1, unused)
+PLCID_34:	plcptr PLC_30_Through_41			; LRZ (SSZ2, unused)
+PLCID_35:	plcptr PLC_30_Through_41			; LRZ (SSZ2, unused)
+PLCID_36:	plcptr PLC_30_Through_41			; LRZ (DEZ1, unused)
+PLCID_37:	plcptr PLC_30_Through_41			; LRZ (DEZ1, unused)
+PLCID_38:	plcptr PLC_30_Through_41			; LRZ (DEZ2, unused)
+PLCID_39:	plcptr PLC_30_Through_41			; LRZ (DEZ2, unused)
+PLCID_3A:	plcptr PLC_30_Through_41			; LRZ (DDZ1, unused)
+PLCID_3B:	plcptr PLC_30_Through_41			; LRZ (DDZ1, unused)
+PLCID_3C:	plcptr PLC_30_Through_41			; LRZ (DDZ2, unused)
+PLCID_3D:	plcptr PLC_30_Through_41			; LRZ (DDZ2, unused)
+PLCID_3E:	plcptr PLC_30_Through_41			; LRZ (ending 1, unused)
+PLCID_3F:	plcptr PLC_30_Through_41			; LRZ (ending 1, unused)
+PLCID_40:	plcptr PLC_30_Through_41			; LRZ (ending 2, unused)
+PLCID_41:	plcptr PLC_30_Through_41			; LRZ (ending 2, unused)
 PLCID_42:	plcptr PLC_42					; ALZ
 PLCID_43:	plcptr PLC_43					; BPZ
 PLCID_44:	plcptr PLC_44					; DPZ
@@ -115905,7 +116470,17 @@ PLC_04: plrlistheader
 PLC_04_End
 
 PLC_05: plrlistheader
+	if Target_4MB
+		; Speculation: from the original ROM, we know the location of LevelLoadBlock and DebugMode,
+		; and so we know the list of PLCs grew. This change, combined with the one at loc_4782 and
+		; one further below, is a reasonable explanation that kills two birds with one stone.
+		plreq ArtTile_PlayerLifeIcon, ArtNem_KnucklesLifeIcon
+		plreq ArtTile_Monitors, ArtNem_Monitors
+		plreq ArtTile_Ring, ArtNem_RingHUDText
+		plreq ArtTile_StarPost, ArtNem_EnemyPtsStarPost
+	else
 		plreq ArtTile_SpikesSprings, ArtNem_SpikesSprings
+	endif
 PLC_05_End
 
 PLC_06: plrlistheader
@@ -116038,10 +116613,22 @@ PLC_26_Through_2D: plrlistheader
 		plreq ArtTile_SpikesSprings, ArtNem_SpikesSprings
 PLC_26_Through_2D_End
 
-PLC_2E_Through_41: plrlistheader
+	if Target_4MB
+PLC_2E_2F: plrlistheader
+		; Speculation: this change, along with the one directly above, would explain the longer
+		; list of PLCs. LRZ was far along at this point, so this is not beyond reason.
+		plreq ArtTile_LRZMisc, ArtNem_LRZMisc
+		plreq ArtTile_LRZ2Misc+$2B, ArtNem_LRZSpikes
+		plreq ArtTile_LRZBigSpike, ArtNem_LRZBigSpike
+PLC_2E_2F_End
+	else
+PLC_2E_2F:
+	endif
+
+PLC_30_Through_41: plrlistheader
 		plreq ArtTile_DiagonalSpring, ArtNem_DiagonalSpring
 		plreq ArtTile_SpikesSprings, ArtNem_SpikesSprings
-PLC_2E_Through_41_End
+PLC_30_Through_41_End
 
 PLC_42: plrlistheader
 		plreq ArtTile_DashDust, ArtNem_2PDashdust
@@ -116481,7 +117068,12 @@ Debug_Gumball_Special:	dbglistinclude "Levels/Gumball/Debug/S3.asm"
 
 Sprite_Listing:	include "Levels/Misc/Object pointers - S3 Set.asm"
 
+	if Target_4MB
+		; We know the location of Character_Speeds from the original ROM.
+		org $A0000
+	else
 		align $2000
+	endif
 Character_Speeds:
 		dc.w  $600,  $10,  $20,    0
 		dc.w  $4C0,  $1C,  $70,    0
@@ -116684,10 +117276,19 @@ AIZ2_Sprites:
 		binclude "Levels/AIZ/Object Pos/2-S3.bin"
 		even
 AIZ1_Rings:
+	if Target_4MB==1
+		; See sub_F7C0.
+		binclude "Levels/Misc/Packed Ring Pos/AIZ1.bin"
+	else
 		binclude "Levels/AIZ/Ring Pos/1-S3.bin"
+	endif
 		even
 AIZ2_Rings:
+	if Target_4MB==1
+		binclude "Levels/Misc/Packed Ring Pos/AIZ2.bin"
+	else
 		binclude "Levels/AIZ/Ring Pos/2-S3.bin"
+	endif
 		even
 SpriteTerminat2:
 		dc.w  $FFFF,     0,     0
@@ -116698,10 +117299,18 @@ HCZ2_Sprites:
 		binclude "Levels/HCZ/Object Pos/2-S3.bin"
 		even
 HCZ1_Rings:
+	if Target_4MB==1
+		binclude "Levels/Misc/Packed Ring Pos/HCZ1.bin"
+	else
 		binclude "Levels/HCZ/Ring Pos/1-S3.bin"
+	endif
 		even
 HCZ2_Rings:
+	if Target_4MB==1
+		binclude "Levels/Misc/Packed Ring Pos/HCZ2.bin"
+	else
 		binclude "Levels/HCZ/Ring Pos/2-S3.bin"
+	endif
 		even
 SpriteTerminat3:
 		dc.w  $FFFF,     0,     0
@@ -116709,7 +117318,11 @@ MGZ1_Sprites:
 		binclude "Levels/MGZ/Object Pos/1-S3.bin"
 		even
 MGZ1_Rings:
+	if Target_4MB==1
+		binclude "Levels/Misc/Packed Ring Pos/MGZ1.bin"
+	else
 		binclude "Levels/MGZ/Ring Pos/1-S3.bin"
+	endif
 		even
 SpriteTerminat4:
 		dc.w  $FFFF,     0,     0
@@ -116717,7 +117330,11 @@ MGZ2_Sprites:
 		binclude "Levels/MGZ/Object Pos/2-S3.bin"
 		even
 MGZ2_Rings:
+	if Target_4MB==1
+		binclude "Levels/Misc/Packed Ring Pos/MGZ2.bin"
+	else
 		binclude "Levels/MGZ/Ring Pos/2-S3.bin"
+	endif
 		even
 SpriteTerminat5:
 		dc.w  $FFFF,     0,     0
@@ -116728,10 +117345,18 @@ CNZ2_Sprites:
 		binclude "Levels/CNZ/Object Pos/2-S3.bin"
 		even
 CNZ1_Rings:
+	if Target_4MB==1
+		binclude "Levels/Misc/Packed Ring Pos/CNZ1.bin"
+	else
 		binclude "Levels/CNZ/Ring Pos/1-S3.bin"
+	endif
 		even
 CNZ2_Rings:
+	if Target_4MB==1
+		binclude "Levels/Misc/Packed Ring Pos/CNZ2.bin"
+	else
 		binclude "Levels/CNZ/Ring Pos/2-S3.bin"
+	endif
 		even
 SpriteTerminat6:
 		dc.w  $FFFF,     0,     0
@@ -116742,11 +117367,19 @@ FBZ2_Sprites:
 		binclude "Levels/FBZ/Object Pos/2-S3.bin"
 		even
 FBZ1_Rings:
+	if Target_4MB==1
+		dc.w    $80, $7100, $FFFF
+	else
 		binclude "Levels/FBZ/Ring Pos/1-S3.bin"
 		even
+	endif
 FBZ2_Rings:
+	if Target_4MB==1
+		dc.w    $80, $7100, $FFFF
+	else
 		binclude "Levels/FBZ/Ring Pos/2-S3.bin"
 		even
+	endif
 SpriteTerminat7:
 		dc.w  $FFFF,     0,     0
 ICZ1_Sprites:
@@ -116756,10 +117389,18 @@ ICZ2_Sprites:
 		binclude "Levels/ICZ/Object Pos/2-S3.bin"
 		even
 ICZ1_Rings:
+	if Target_4MB==1
+		binclude "Levels/Misc/Packed Ring Pos/ICZ1.bin"
+	else
 		binclude "Levels/ICZ/Ring Pos/1-S3.bin"
+	endif
 		even
 ICZ2_Rings:
+	if Target_4MB==1
+		binclude "Levels/Misc/Packed Ring Pos/ICZ2.bin"
+	else
 		binclude "Levels/ICZ/Ring Pos/2-S3.bin"
+	endif
 		even
 SpriteTerminat8:
 		dc.w  $FFFF,     0,     0
@@ -116770,10 +117411,18 @@ LBZ2_Sprites:
 		binclude "Levels/LBZ/Object Pos/2-S3.bin"
 		even
 LBZ1_Rings:
+	if Target_4MB==1
+		binclude "Levels/Misc/Packed Ring Pos/LBZ1.bin"
+	else
 		binclude "Levels/LBZ/Ring Pos/1-S3.bin"
+	endif
 		even
 LBZ2_Rings:
+	if Target_4MB==1
+		binclude "Levels/Misc/Packed Ring Pos/LBZ2.bin"
+	else
 		binclude "Levels/LBZ/Ring Pos/2-S3.bin"
+	endif
 		even
 AutoTunnel_00:
 		dc.w $C
@@ -117393,7 +118042,106 @@ SStage7_Layout:
 		even
 SStage8_Layout:
 		binclude "General/Special Stage/Layout/S3 8.bin"
+		even
+
+	if Target_4MB
+		; Speculation: keep the sound data above the 2MB threshold, same as it has ever been.
+		; We know the location of ArtUnc_Knux, Map_Knuckles and PLC_Knuckles from the
+		; original ROM, as well as HCZ_WaterlineScroll_Data quite a bit later.
+		org $C71A0
+		include "Sound/Sound Data S3.asm"
+		org $100000
+
+ArtUnc_Knux:
+		; Knuckles' 0408 assets are a pretty good fit, with just a few bytes unaccounted for.
+		binclude "General/Sprites/Knuckles/Art/Knuckles S3.unc"
+		even
+Map_Knuckles:
+		include "General/Sprites/Knuckles/Map - Knuckles S3.asm"
+		dc.w 0,0,0
+		dc.w 0,0,0
+		dc.w 0,0,0
+		dc.w 0,0,0
+PLC_Knuckles:
+		include "General/Sprites/Knuckles/DPLC - Knuckles S3.asm"
+		; Now entering speculation city.
+
+ArtUnc_SStageKnuckles:
+		binclude "General/Sprites/Knuckles/Art/SStage Knuckles.unc"
+		even
+Map_SStageKnuckles:
+		include "General/Sprites/Knuckles/Map - SStage Knuckles.asm"
+ArtNem_LRZMisc:
+		binclude "Levels/LRZ/Nemesis Art/Misc Art.nem"
+		even
+ArtNem_LRZSpikes:
+		binclude "Levels/LRZ/Nemesis Art/Spike Crush.nem"
+		even
+ArtNem_LRZBigSpike:
+		binclude "Levels/LRZ/Nemesis Art/Big Spike Ball.nem"
+		even
+FBZ1_16x16_Kos:
+		; FBZ assets from 1103. Likely still correct.
+		binclude "Levels/FBZ/Blocks/1-S3.kos"
+		even
+FBZ1_8x8_KosM:
+		binclude "Levels/FBZ/Tiles/1-S3.kosm"
+		even
+FBZ1_128x128_Kos:
+		binclude "Levels/FBZ/Chunks/1-S3.kos"
+		even
+FBZ2_16x16_Kos:
+		binclude "Levels/FBZ/Blocks/2-S3.kos"
+		even
+FBZ2_8x8_KosM:
+		binclude "Levels/FBZ/Tiles/2-S3.kosm"
+		even
+FBZ2_128x128_Kos:
+		binclude "Levels/FBZ/Chunks/2-S3.kos"
+		even
+MHZ1_16x16_Kos:
+		; Condensed MHZ assets from 0408. Likely wrong, but *something* was here.
+		binclude "Levels/MHZ/Blocks/S3.kos"
+		even
+MHZ1_8x8_KosM:
+		binclude "Levels/MHZ/Tiles/S3.kosm"
+		even
+MHZ1_128x128_Kos:
+		binclude "Levels/MHZ/Chunks/S3.kos"
+		even
+LRZ1_16x16_Kos:
+		; LRZ1 assets from 1103. Probably outdated at this point.
+		binclude "Levels/LRZ/Blocks/S3.kos"
+		even
+LRZ1_8x8_KosM:
+		binclude "Levels/LRZ/Tiles/S3.kosm"
+		even
+LRZ1_128x128_Kos:
+		binclude "Levels/LRZ/Chunks/S3.kos"
+		even
+Pachinko_16x16_Kos:
+		; Bonus stage assets from 1103. Likely still correct.
+		binclude "Levels/Pachinko/Blocks/S3.kos"
+		even
+ArtKosM_Pachinko:
+		binclude "Levels/Pachinko/Tiles/S3.kosm"
+		even
+Pachinko_128x128_Kos:
+		binclude "Levels/Pachinko/Chunks/S3.kos"
+		even
+Slots_16x16_Kos:
+		binclude "Levels/Slots/Blocks/S3.kos"
+		even
+ArtKosM_Slots:
+		binclude "Levels/Slots/Tiles/S3.kosm"
+		even
+Slots_128x128_Kos:
+		binclude "Levels/Slots/Chunks/S3.kos"
+		org $180000
+	else
 		align $1000
+	endif
+
 HCZ_WaterlineScroll_Data:
 		binclude "Levels/HCZ/Misc/HCZ Waterline Scroll Data.bin"
 		even
@@ -117424,12 +118172,12 @@ SolidIndexes:
 		dc.l Solid_ICZ2
 		dc.l Solid_LBZ1
 		dc.l Solid_LBZ2
-		dc.l Solid_ALZ
-		dc.l Solid_ALZ
-		dc.l Solid_ALZ
-		dc.l Solid_ALZ
-		dc.l Solid_ALZ
-		dc.l Solid_ALZ
+		dc.l Solid_MHZ1
+		dc.l Solid_MHZ2
+		dc.l Solid_SOZ1
+		dc.l Solid_SOZ2
+		dc.l Solid_LRZ1
+		dc.l Solid_LRZ2
 		dc.l Solid_ALZ
 		dc.l Solid_ALZ
 		dc.l Solid_ALZ
@@ -117480,10 +118228,21 @@ Solid_CNZ:
 		binclude "Levels/CNZ/Collision/1.bin"
 		even
 Solid_FBZ1:
+	if Target_4MB
+		; Speculation: from the original ROM, we know the location of HeightMapsRot and LevelPtrs,
+		; so we know exactly how many collision arrays were added here.
+		; FBZ1 collision array from 1103.
+		binclude "Levels/FBZ/Collision/1-S3.bin"
+		even
+	endif
 Solid_FBZ2:
+	if Target_4MB
+		; FBZ2 collision array from 1103.
+		binclude "Levels/FBZ/Collision/2-S3.bin"
+		even
+	endif
 Solid_ICZ1:
-
-	binclude "Levels/ICZ/Collision/1.bin"
+		binclude "Levels/ICZ/Collision/1.bin"
 		even
 Solid_ICZ2:
 		binclude "Levels/ICZ/Collision/2.bin"
@@ -117494,6 +118253,42 @@ Solid_LBZ1:
 Solid_LBZ2:
 		binclude "Levels/LBZ/Collision/2.bin"
 		even
+Solid_MHZ1:
+	if Target_4MB
+		; MHZ collision array from 0408.
+		binclude "Levels/MHZ/Collision/1-S3.bin"
+		even
+	endif
+Solid_MHZ2:
+	if Target_4MB
+		; MHZ collision array from 0408.
+		binclude "Levels/MHZ/Collision/1-S3.bin"
+		even
+	endif
+Solid_SOZ1:
+	if Target_4MB
+		; Empty collision array.
+		binclude "Levels/SOZ/Collision/1-S3.bin"
+		even
+	endif
+Solid_SOZ2:
+	if Target_4MB
+		; Empty collision array.
+		binclude "Levels/SOZ/Collision/1-S3.bin"
+		even
+	endif
+Solid_LRZ1:
+	if Target_4MB
+		; Speculative LRZ1 collision array to match 1103 assets, made by LOst.
+		binclude "Levels/LRZ/Collision/1-S3.bin"
+		even
+	endif
+Solid_LRZ2:
+	if Target_4MB
+		; Speculative LRZ1 collision array to match 1103 assets, made by LOst.
+		binclude "Levels/LRZ/Collision/1-S3.bin"
+		even
+	endif
 Solid_ALZ:
 		binclude "Levels/ALZ/Collision/1.bin"
 		even
@@ -117513,7 +118308,17 @@ Solid_Gumball_Special:
 		binclude "Levels/Gumball/Collision/1.bin"
 		even
 Solid_Pachinko_Special:
+	if Target_4MB
+		; Bonus stage collision array from 1103.
+		binclude "Levels/Pachinko/Collision/1-S3.bin"
+		even
+	endif
 Solid_Slots_Special:
+	if Target_4MB
+		; Bonus stage collision array from 1103.
+		binclude "Levels/Slots/Collision/1-S3.bin"
+		even
+	endif
 LevelPtrs:
 		dc.l Layout_AIZ1
 		dc.l Layout_AIZ2
@@ -117529,18 +118334,18 @@ LevelPtrs:
 		dc.l Layout_ICZ2
 		dc.l Layout_LBZ1
 		dc.l Layout_LBZ2
-		dc.l Layout_ALZ
-		dc.l Layout_ALZ
-		dc.l Layout_ALZ
-		dc.l Layout_ALZ
-		dc.l Layout_ALZ
-		dc.l Layout_ALZ
-		dc.l Layout_ALZ
-		dc.l Layout_ALZ
-		dc.l Layout_ALZ
-		dc.l Layout_ALZ
-		dc.l Layout_ALZ
-		dc.l Layout_ALZ
+		dc.l Layout_MHZ1
+		dc.l Layout_MHZ2
+		dc.l Layout_SOZ1
+		dc.l Layout_SOZ2
+		dc.l Layout_LRZ1
+		dc.l Layout_LRZ2
+		dc.l Layout_SSZ1
+		dc.l Layout_SSZ2
+		dc.l Layout_DEZ1
+		dc.l Layout_DEZ2
+		dc.l Layout_DDZ1
+		dc.l Layout_DDZ2
 		dc.l Layout_ALZ
 		dc.l Layout_ALZ
 		dc.l Layout_ALZ
@@ -117588,7 +118393,17 @@ Layout_CNZ2:
 		binclude "Levels/CNZ/Layout/2.bin"
 		even
 Layout_FBZ1:
+	if Target_4MB
+		; FBZ1 level layout from 1103.
+		binclude "Levels/FBZ/Layout/1.bin"
+		even
+	endif
 Layout_FBZ2:
+	if Target_4MB
+		; FBZ2 level layout from 1103.
+		binclude "Levels/FBZ/Layout/2.bin"
+		even
+	endif
 Layout_ICZ1:
 		binclude "Levels/ICZ/Layout/1.bin"
 		even
@@ -117601,6 +118416,56 @@ Layout_LBZ1:
 Layout_LBZ2:
 		binclude "Levels/LBZ/Layout/2.bin"
 		even
+Layout_MHZ1:
+Layout_MHZ2:
+	if Target_4MB
+		; Fabricated level layout for MHZ1.
+		; If we attempt to replicate the level layout array from 1103, we're only left with
+		; 216 bytes here, which is far too little to do anything with...
+		binclude "Levels/MHZ/Layout/1-S3.bin"
+		even
+Layout_SOZ1:
+		binclude "Levels/LRZ/Layout/1-S3.bin"
+		even
+Layout_SOZ2:
+		binclude "Levels/LRZ/Layout/1-S3.bin"
+		even
+Layout_LRZ1:
+		binclude "Levels/LRZ/Layout/1-S3.bin"
+		even
+Layout_LRZ2:
+		binclude "Levels/LRZ/Layout/2-S3.bin"
+		even
+Layout_SSZ1:
+		binclude "Levels/LRZ/Layout/1-S3.bin"
+		even
+Layout_SSZ2:
+		binclude "Levels/LRZ/Layout/1-S3.bin"
+		even
+Layout_DEZ1:
+		binclude "Levels/LRZ/Layout/1-S3.bin"
+		even
+Layout_DEZ2:
+		binclude "Levels/LRZ/Layout/1-S3.bin"
+		even
+Layout_DDZ1:
+		binclude "Levels/LRZ/Layout/1-S3.bin"
+		even
+Layout_DDZ2:
+		binclude "Levels/LRZ/Layout/1-S3.bin"
+		even
+	else
+Layout_SOZ1:
+Layout_SOZ2:
+Layout_LRZ1:
+Layout_LRZ2:
+Layout_SSZ1:
+Layout_SSZ2:
+Layout_DEZ1:
+Layout_DEZ2:
+Layout_DDZ1:
+Layout_DDZ2:
+	endif
 Layout_ALZ:
 		binclude "Levels/ALZ/Layout/1.bin"
 		even
@@ -117685,7 +118550,18 @@ Pal_CNZ:
 Pal_CNZ_Water:
 		binclude "Levels/CNZ/Palettes/Water.bin"
 		even
-Pal_FBZ:
+Pal_FBZ1:
+	if Target_4MB
+		; FBZ1 palette from the special stage demo.
+		binclude "Levels/FBZ/Palettes/S3.bin"
+		even
+	endif
+Pal_FBZ2:
+	if Target_4MB
+		; FBZ2 palette from the special stage demo.
+		binclude "Levels/FBZ/Palettes/S3.bin"
+		even
+	endif
 Pal_ICZ1:
 		binclude "Levels/ICZ/Palettes/1.bin"
 		even
@@ -117707,6 +118583,55 @@ Pal_LBZ_Water:
 Pal_LBZ_Water2:
 		binclude "Levels/LBZ/Palettes/Act 2 Water 2.bin"
 		even
+	if Target_4MB
+		; Remaining palettes from the special stage demo.
+		; When we place them here, ArtUnc_CNZCannon moves to where we expect to find it.
+Pal_MHZ1:
+		binclude "Levels/MHZ/Palettes/S3.bin"
+		even
+Pal_MHZ2:
+		binclude "Levels/MHZ/Palettes/S3.bin"
+		even
+Pal_SOZ1:
+		binclude "Levels/LRZ/Palettes/1 S3 Older.bin"
+		even
+Pal_SOZ2:
+		binclude "Levels/LRZ/Palettes/2 S3 Older.bin"
+		even
+Pal_LRZ1:
+		binclude "Levels/LRZ/Palettes/1 S3.bin"
+		even
+Pal_LRZ2:
+		binclude "Levels/LRZ/Palettes/2 S3.bin"
+		even
+Pal_SSZ1:
+		binclude "Levels/LRZ/Palettes/1 S3 Older.bin"
+		even
+Pal_SSZ2:
+		binclude "Levels/LRZ/Palettes/2 S3 Older.bin"
+		even
+Pal_DEZ1:
+		binclude "Levels/LRZ/Palettes/1 S3 Older.bin"
+		even
+Pal_DEZ2:
+		binclude "Levels/LRZ/Palettes/2 S3 Older.bin"
+		even
+Pal_DDZ:
+		binclude "Levels/LRZ/Palettes/1 S3 Older.bin"
+		even
+	else
+Pal_MHZ1:
+Pal_MHZ2:
+Pal_SOZ1:
+Pal_SOZ2:
+Pal_LRZ1:
+Pal_LRZ2:
+Pal_SSZ1:
+Pal_SSZ2:
+Pal_DEZ1:
+Pal_DEZ2:
+Pal_DDZ:
+	endif
 Pal_ALZ:
 		binclude "Levels/ALZ/Palettes/Main.bin"
 		even
@@ -117840,6 +118765,10 @@ PLC_Knuckles2P:
 ArtUnc_SurfboardIntro:
 		binclude "General/Sprites/Sonic/Art/Sonic Surfboarding.unc"
 		align0 $20
+	if Target_4MB
+		; Zero idea what this is about. Animated art is shifted by 6 bytes for some reason.
+		dc.w 0,0,0
+	endif
 ArtUnc_AniAIZ1_0:
 		binclude "Levels/AIZ/Animated Tiles/Act1 0.unc"
 		even
@@ -117985,7 +118914,17 @@ ArtUnc_AniLBZ2_1:
 		binclude "Levels/LBZ/Animated Tiles/Act2 1.unc"
 		even
 ArtUnc_AniLRZ__BG:
+	if Target_4MB
+		; LRZ animated art from 1108.
+		binclude "Levels/LRZ/Animated Tiles/BG 1 S3.unc"
+		even
+	endif
 ArtUnc_AniLRZ__BG2:
+	if Target_4MB
+		; LRZ animated art from 1108. The final version is a bit larger.
+		binclude "Levels/LRZ/Animated Tiles/BG 2 S3.unc"
+		even
+	endif
 ArtUnc_AniALZ:
 		binclude "Levels/ALZ/Animated Tiles/0.unc"
 		even
@@ -118040,356 +118979,17 @@ DemoDat_HCZ:
 DemoDat_MGZ:
 		binclude "Levels/MGZ/Demodata/1.bin"
 		even
-
-; ===========================================================================
-; Music Banks
-; ===========================================================================
-	cnop -Size_of_Snd_Bank1, $8000	; aligned to end of bank
-
-; ---------------------------------------------------------------------------
-; Music Bank 1
-; ---------------------------------------------------------------------------
-Snd_Bank1_Start:
-Snd_Minib:	include "Sound/Music/Miniboss (Sonic 3).asm"
-Snd_FinalBoss:	include "Sound/Music/Final Boss.asm"
-Snd_Bank1_End
-
-	if Snd_Bank1_End - Snd_Bank1_Start > $8000
-		fatal "Snd_Bank1_Start must fit within $8000 bytes, but was $\{Snd_Bank1_End-Snd_Bank1_Start }. Try moving something to the other bank."
-	endif
-	if Snd_Bank1_End - Snd_Bank1_Start > Size_of_Snd_Bank1
-		fatal "Size_of_Snd_Bank1 = $\{Size_of_Snd_Bank1}, but you have $\{Snd_Bank1_End-Snd_Bank1_Start} bytes of music."
-	endif
-
-; ---------------------------------------------------------------------------
-; Music Bank 2
-; ---------------------------------------------------------------------------
-Snd_Bank2_Start:	startBank
-Snd_AIZ1:	include "Sound/Music/AIZ1.asm"
-Snd_AIZ2:	include "Sound/Music/AIZ2.asm"
-Snd_HCZ1:	include "Sound/Music/HCZ1.asm"
-Snd_HCZ2:	include "Sound/Music/HCZ2.asm"
-Snd_MGZ1:	include "Sound/Music/MGZ1.asm"
-Snd_MGZ2:	include "Sound/Music/MGZ2.asm"
-Snd_CNZ2:	include "Sound/Music/CNZ2.asm"
-Snd_CNZ1:	include "Sound/Music/CNZ1.asm"
-Snd_FBZ1:	include "Sound/Music/FBZ1 (Sonic 3).asm"
-Snd_FBZ2:	include "Sound/Music/FBZ2.asm"
-Snd_DDZ:	include "Sound/Music/DDZ.asm"
-
-	finishBank
-
-; ---------------------------------------------------------------------------
-; Music Bank 3
-; ---------------------------------------------------------------------------
-Snd_Bank3_Start:	startBank
-Snd_ICZ2:	include "Sound/Music/ICZ2.asm"
-Snd_ICZ1:	include "Sound/Music/ICZ1.asm"
-Snd_LBZ2:	include "Sound/Music/LBZ2.asm"
-Snd_LBZ1:	include "Sound/Music/LBZ1.asm"
-Snd_MHZ1:	include "Sound/Music/MHZ1.asm"
-Snd_MHZ2:	include "Sound/Music/MHZ2.asm"
-Snd_SOZ1:	include "Sound/Music/SOZ1.asm"
-Snd_SOZ2:	include "Sound/Music/SOZ2.asm"
-Snd_LRZ1:	include "Sound/Music/LRZ1.asm"
-Snd_LRZ2:	include "Sound/Music/LRZ2.asm"
-Snd_SSZ:	include "Sound/Music/SSZ (Sonic 3).asm"
-Snd_DEZ1:	include "Sound/Music/DEZ1.asm"
-Snd_DEZ2:	include "Sound/Music/DEZ2.asm"
-Snd_Minib_SK:	include "Sound/Music/Miniboss (Sonic & Knuckles).asm"
-Snd_Boss:	include "Sound/Music/Zone Boss.asm"
-Snd_PachBonus:	include "Sound/Music/Pachinko.asm"
-Snd_SpecialS:	include "Sound/Music/Special Stage.asm"
-Snd_Results:	include "Sound/Music/Level Outro.asm"
-Snd_Menu:	include "Sound/Music/Menu (Sonic 3).asm"
-
-	finishBank
-
-; ---------------------------------------------------------------------------
-; Music Bank 4
-; ---------------------------------------------------------------------------
-Snd_Bank4_Start:	startBank
-Snd_SlotBonus:	include "Sound/Music/Slots.asm"
-Snd_GumBonus:	include "Sound/Music/Gum Ball Machine.asm"
-Snd_Knux:	include "Sound/Music/Knuckles (Sonic 3).asm"
-Snd_ALZ:	include "Sound/Music/Azure Lake.asm"
-Snd_BPZ:	include "Sound/Music/Balloon Park.asm"
-Snd_DPZ:	include "Sound/Music/Desert Palace.asm"
-Snd_CGZ:	include "Sound/Music/Chrome Gadget.asm"
-Snd_EMZ:	include "Sound/Music/Endless Mine.asm"
-Snd_Title:	include "Sound/Music/Title (Sonic 3).asm"
-Snd_S3Credits:	include "Sound/Music/Credits (Sonic 3).asm"
-Snd_GameOver:	include "Sound/Music/Game Over.asm"
-Snd_Continue:	include "Sound/Music/Continue (Sonic 3).asm"
-Snd_1UP:	include "Sound/Music/1UP (Sonic 3).asm"
-Snd_Emerald:	include "Sound/Music/Chaos Emerald.asm"
-Snd_Invic:	include "Sound/Music/Invincible (Sonic 3).asm"
-Snd_2PMenu:	include "Sound/Music/Competition Menu.asm"
-Snd_Drown:	include "Sound/Music/Countdown.asm"
-Snd_PresSega:	include "Sound/Music/Game Complete (Sonic 3).asm"
-
-	finishBank
-
-; ---------------------------------------------------------------------------
-; ===========================================================================
-; DAC Banks
-; ===========================================================================
-; DAC Bank 1
-; ---------------------------------------------------------------------------
-DacBank1:	startDACBank
-
-DAC_86_Data:			include "Sound/DAC/generated/86.inc"
-DAC_81_Data:			include "Sound/DAC/generated/81.inc"
-DAC_82_83_84_85_Data:		include "Sound/DAC/generated/82-85.inc"
-DAC_94_95_96_97_Data:		include "Sound/DAC/generated/94-97.inc"
-DAC_90_91_92_93_Data:		include "Sound/DAC/generated/90-93.inc"
-DAC_88_Data:			include "Sound/DAC/generated/88.inc"
-DAC_8A_8B_Data:			include "Sound/DAC/generated/8A-8B.inc"
-DAC_8C_Data:			include "Sound/DAC/generated/8C.inc"
-DAC_8D_8E_Data:			include "Sound/DAC/generated/8D-8E.inc"
-DAC_87_Data:			include "Sound/DAC/generated/87.inc"
-DAC_8F_Data:			include "Sound/DAC/generated/8F.inc"
-DAC_89_Data:			include "Sound/DAC/generated/89.inc"
-DAC_98_99_9A_Data:		include "Sound/DAC/generated/98-9A.inc"
-
-	finishBank
-
-		align $1000
-
-		include "Sound/Z80 Sound Driver.asm"
-
-; ---------------------------------------------------------------------------
-; Dac Bank 2
-; ---------------------------------------------------------------------------
-DacBank2:	startDACBank
-
-DAC_9B_Data:			include "Sound/DAC/generated/9B.inc"
-DAC_9C_Data:			include "Sound/DAC/generated/9C.inc"
-DAC_9D_Data:			include "Sound/DAC/generated/9D.inc"
-DAC_9E_Data:			include "Sound/DAC/generated/9E.inc"
-DAC_9F_Data:			include "Sound/DAC/generated/9F.inc"
-DAC_A0_Data:			include "Sound/DAC/generated/A0.inc"
-DAC_A1_Data:			include "Sound/DAC/generated/A1.inc"
-DAC_A2_Data:			include "Sound/DAC/generated/A2.inc"
-DAC_A3_Data:			include "Sound/DAC/generated/A3.inc"
-DAC_A4_Data:			include "Sound/DAC/generated/A4.inc"
-DAC_A5_Data:			include "Sound/DAC/generated/A5.inc"
-DAC_A6_Data:			include "Sound/DAC/generated/A6.inc"
-DAC_A7_Data:			include "Sound/DAC/generated/A7.inc"
-DAC_A8_Data:			include "Sound/DAC/generated/A8.inc"
-DAC_A9_Data:			include "Sound/DAC/generated/A9.inc"
-DAC_AA_Data:			include "Sound/DAC/generated/AA.inc"
-
-	finishBank
-
-; ---------------------------------------------------------------------------
-; Dac Bank 3
-; ---------------------------------------------------------------------------
-DacBank3:	startDACBank
-
-DAC_AB_Data:			include "Sound/DAC/generated/AB.inc"
-DAC_AC_Data:			include "Sound/DAC/generated/AC.inc"
-DAC_AD_AE_Data:			include "Sound/DAC/generated/AD-AE.inc"
-DAC_AF_B0_Data:			include "Sound/DAC/generated/AF-B0.inc"
-DAC_Unused_Data:		include "Sound/DAC/generated/Unused.inc"
-DAC_B1_Data:			include "Sound/DAC/generated/B1.inc"
-DAC_B2_B3_Data:			include "Sound/DAC/generated/B2-B3 (Sonic 3).inc"
-DAC_B4_C1_C2_C3_C4_Data:	include "Sound/DAC/generated/B4C1-C4.inc"
-DAC_B5_Data:			include "Sound/DAC/generated/B5.inc"
-DAC_B6_Data:			include "Sound/DAC/generated/B6.inc"
-DAC_B7_Data:			include "Sound/DAC/generated/B7.inc"
-DAC_B8_B9_Data:			include "Sound/DAC/generated/B8-B9.inc"
-DAC_BA_Data:			include "Sound/DAC/generated/BA.inc"
-DAC_BB_Data:			include "Sound/DAC/generated/BB.inc"
-DAC_BC_Data:			include "Sound/DAC/generated/BC.inc"
-DAC_BD_Data:			include "Sound/DAC/generated/BD.inc"
-DAC_BE_Data:			include "Sound/DAC/generated/BE.inc"
-DAC_BF_Data:			include "Sound/DAC/generated/BF.inc"
-DAC_C0_Data:			include "Sound/DAC/generated/C0.inc"
-
-	finishBank
-
-; ===========================================================================
-; Sound Bank
-; ===========================================================================
-SndBank:			startBank
-
-SEGA_PCM:	include "Sound/PCM/generated/Sega.inc"
-
-		align 2
-Sound_33:	include "Sound/SFX/33 - Ring (Right).asm"
-Sound_34:	include "Sound/SFX/34 - Ring (Left).asm"
-Sound_35:	include "Sound/SFX/35 - Death.asm"
-Sound_36:	include "Sound/SFX/36 - Skid.asm"
-Sound_37:	include "Sound/SFX/37 - Spike Hit.asm"
-Sound_38:	include "Sound/SFX/38 - Bubble.asm"
-Sound_39:	include "Sound/SFX/39 - Splash.asm"
-Sound_3A:	include "Sound/SFX/3A - Shield.asm"
-Sound_3B:	include "Sound/SFX/3B - Drown.asm"
-Sound_3C:	include "Sound/SFX/3C - Roll.asm"
-Sound_3D:	include "Sound/SFX/3D - Break.asm"
-Sound_3E:	include "Sound/SFX/3E - Fire Shield.asm"
-Sound_3F:	include "Sound/SFX/3F - Bubble Shield.asm"
-Sound_40:	include "Sound/SFX/40 - Unknown Shield.asm"
-Sound_41:	include "Sound/SFX/41 - Lightning Shield.asm"
-Sound_42:	include "Sound/SFX/42 - Insta Shield Attack.asm"
-Sound_43:	include "Sound/SFX/43 - Fire Shield Attack.asm"
-Sound_44:	include "Sound/SFX/44 - Bubble Shield Attack.asm"
-Sound_45:	include "Sound/SFX/45 - Lightning Shield Attack.asm"
-Sound_46:	include "Sound/SFX/46 - Whistle.asm"
-Sound_47:	include "Sound/SFX/47 - Sand Wall Rise.asm"
-Sound_48:	include "Sound/SFX/48 - Blast.asm"
-Sound_49:	include "Sound/SFX/49 - Thump.asm"
-Sound_4A:	include "Sound/SFX/4A - Grab.asm"
-Sound_4B:	include "Sound/SFX/4B - Waterfall Splash.asm"
-Sound_4C:	include "Sound/SFX/4C - Glide Land.asm"
-Sound_4D:	include "Sound/SFX/4D - Projectile.asm"
-Sound_4E:	include "Sound/SFX/4E - Missile Explode.asm"
-Sound_4F:	include "Sound/SFX/4F - Flamethrower (Quiet).asm"
-Sound_50:	include "Sound/SFX/50 - Boss Activate.asm"
-Sound_51:	include "Sound/SFX/51 - Missile Throw.asm"
-Sound_52:	include "Sound/SFX/52 - Spike Move.asm"
-Sound_53:	include "Sound/SFX/53 - Charging.asm"
-Sound_54:	include "Sound/SFX/54 - Boss Laser.asm"
-Sound_55:	include "Sound/SFX/55 - Block Conveyor.asm"
-Sound_56:	include "Sound/SFX/56 - Flip Bridge.asm"
-Sound_57:	include "Sound/SFX/57 - Geyser.asm"
-Sound_58:	include "Sound/SFX/58 - Fan Latch.asm"
-Sound_59:	include "Sound/SFX/59 - Collapse.asm"
-Sound_5A:	include "Sound/SFX/5A - Unknown Charge.asm"
-Sound_5B:	include "Sound/SFX/5B - Switch.asm"
-Sound_5C:	include "Sound/SFX/5C - Mecha Spark.asm"
-Sound_5D:	include "Sound/SFX/5D - Floor Thump.asm"
-Sound_5E:	include "Sound/SFX/5E - Laser.asm"
-Sound_5F:	include "Sound/SFX/5F - Crash.asm"
-Sound_60:	include "Sound/SFX/60 - Boss Zoom.asm"
-Sound_61:	include "Sound/SFX/61 - Boss Hit Floor.asm"
-Sound_62:	include "Sound/SFX/62 - Jump.asm"
-Sound_63:	include "Sound/SFX/63 - Star Post.asm"
-Sound_64:	include "Sound/SFX/64 - Pulley Grab.asm"
-Sound_65:	include "Sound/SFX/65 - Blue Sphere.asm"
-Sound_66:	include "Sound/SFX/66 - All Spheres Collected.asm"
-Sound_67:	include "Sound/SFX/67 - Level Projectile.asm"
-Sound_68:	include "Sound/SFX/68 - Perfect.asm"
-Sound_69:	include "Sound/SFX/69 - Push Block.asm"
-Sound_6A:	include "Sound/SFX/6A - Goal.asm"
-Sound_6B:	include "Sound/SFX/6B - Action Block.asm"
-Sound_6C:	include "Sound/SFX/6C - Splash 2.asm"
-Sound_6D:	include "Sound/SFX/6D - Unknown Shift.asm"
-Sound_6E:	include "Sound/SFX/6E - Boss Hit.asm"
-Sound_6F:	include "Sound/SFX/6F - Rumble 2.asm"
-Sound_70:	include "Sound/SFX/70 - Lava Ball.asm"
-Sound_71:	include "Sound/SFX/71 - Shield 2.asm"
-Sound_72:	include "Sound/SFX/72 - Hoverpad.asm"
-Sound_73:	include "Sound/SFX/73 - Transporter.asm"
-Sound_74:	include "Sound/SFX/74 - Tunnel Booster.asm"
-Sound_75:	include "Sound/SFX/75 - Balloon Platform.asm"
-Sound_76:	include "Sound/SFX/76 - Trap Door.asm"
-Sound_77:	include "Sound/SFX/77 - Balloon.asm"
-Sound_78:	include "Sound/SFX/78 - Gravity Machine.asm"
-Sound_79:	include "Sound/SFX/79 - Lightning.asm"
-Sound_7A:	include "Sound/SFX/7A - Boss Magma.asm"
-Sound_7B:	include "Sound/SFX/7B - Small Bumpers.asm"
-Sound_7C:	include "Sound/SFX/7C - Chain Tension.asm"
-Sound_7D:	include "Sound/SFX/7D - Unknown Pump.asm"
-Sound_7E:	include "Sound/SFX/7E - Ground Slide.asm"
-Sound_7F:	include "Sound/SFX/7F - Frost Puff.asm"
-Sound_80:	include "Sound/SFX/80 - Ice Spikes.asm"
-Sound_81:	include "Sound/SFX/81 - Tube Launcher.asm"
-Sound_82:	include "Sound/SFX/82 - Sand Splash.asm"
-Sound_83:	include "Sound/SFX/83 - Bridge Collapse.asm"
-Sound_84:	include "Sound/SFX/84 - Unknown Power-Up.asm"
-Sound_85:	include "Sound/SFX/85 - Unknown Power-Down.asm"
-Sound_86:	include "Sound/SFX/86 - Alarm.asm"
-Sound_87:	include "Sound/SFX/87 - Mushroom Bounce.asm"
-Sound_88:	include "Sound/SFX/88 - Pulley Move.asm"
-Sound_89:	include "Sound/SFX/89 - Weather Machine.asm"
-Sound_8A:	include "Sound/SFX/8A - Bouncy.asm"
-Sound_8B:	include "Sound/SFX/8B - Chop Tree.asm"
-Sound_8C:	include "Sound/SFX/8C - Chop Stuck.asm"
-Sound_8D:	include "Sound/SFX/8D - Unknown Flutter.asm"
-Sound_8E:	include "Sound/SFX/8E - Unknown Revving.asm"
-Sound_8F:	include "Sound/SFX/8F - Door Open.asm"
-Sound_90:	include "Sound/SFX/90 - Door Move.asm"
-Sound_91:	include "Sound/SFX/91 - Door Close.asm"
-Sound_92:	include "Sound/SFX/92 - Ghost Appear.asm"
-Sound_93:	include "Sound/SFX/93 - Boss Recovery.asm"
-Sound_94:	include "Sound/SFX/94 - Chain Tick.asm"
-Sound_95:	include "Sound/SFX/95 - Boss Hand.asm"
-Sound_96:	include "Sound/SFX/96 - Mecha Land.asm"
-Sound_97:	include "Sound/SFX/97 - Enemy Breath.asm"
-Sound_98:	include "Sound/SFX/98 - Boss Projectile.asm"
-Sound_99:	include "Sound/SFX/99 - Unknown Plink.asm"
-Sound_9A:	include "Sound/SFX/9A - Spring Latch.asm"
-Sound_9B:	include "Sound/SFX/9B - Thump Boss (Sonic 3).asm"
-Sound_9C:	include "Sound/SFX/9C - Super Emerald.asm"
-Sound_9D:	include "Sound/SFX/9D - Targeting.asm"
-Sound_9E:	include "Sound/SFX/9E - Clank.asm"
-Sound_9F:	include "Sound/SFX/9F - Super Transform.asm"
-Sound_A0:	include "Sound/SFX/A0 - Missile Shoot.asm"
-Sound_A1:	include "Sound/SFX/A1 - Unknown Ominous.asm"
-Sound_A2:	include "Sound/SFX/A2 - Floor Launcher.asm"
-Sound_A3:	include "Sound/SFX/A3 - Gravity Lift.asm"
-Sound_A4:	include "Sound/SFX/A4 - Mecha Transform.asm"
-Sound_A5:	include "Sound/SFX/A5 - Unknown Rise.asm"
-Sound_A6:	include "Sound/SFX/A6 - Launch Grab.asm"
-Sound_A7:	include "Sound/SFX/A7 - Launch Ready.asm"
-Sound_A8:	include "Sound/SFX/A8 - Energy Zap.asm"
-Sound_A9:	include "Sound/SFX/A9 - Air Ding.asm"
-Sound_AA:	include "Sound/SFX/AA - Bumper.asm"
-Sound_AB:	include "Sound/SFX/AB - Spin Dash.asm"
-Sound_AC:	include "Sound/SFX/AC - Continue.asm"
-Sound_AD:	include "Sound/SFX/AD - Launch Go (Sonic 3).asm"
-Sound_AE:	include "Sound/SFX/AE - Flipper.asm"
-Sound_AF:	include "Sound/SFX/AF - Enter Special Stage.asm"
-Sound_B0:	include "Sound/SFX/B0 - Register.asm"
-Sound_B1:	include "Sound/SFX/B1 - Spring.asm"
-Sound_B2:	include "Sound/SFX/B2 - Error.asm"
-Sound_B3:	include "Sound/SFX/B3 - Big Ring.asm"
-Sound_B4:	include "Sound/SFX/B4 - Explode.asm"
-Sound_B5:	include "Sound/SFX/B5 - Diamonds.asm"
-Sound_B6:	include "Sound/SFX/B6 - Dash.asm"
-Sound_B7:	include "Sound/SFX/B7 - Slot Machine.asm"
-Sound_B8:	include "Sound/SFX/B8 - Signpost.asm"
-Sound_B9:	include "Sound/SFX/B9 - Ring Loss.asm"
-Sound_BA:	include "Sound/SFX/BA - Flying.asm"
-Sound_BB:	include "Sound/SFX/BB - Flying (Tired).asm"
-Sound_BC:	include "Sound/SFX/BC - Slide Skid (Loud).asm"
-Sound_BD:	include "Sound/SFX/BD - Large Ship.asm"
-Sound_BE:	include "Sound/SFX/BE - Robotnik Siren.asm"
-Sound_BF:	include "Sound/SFX/BF - Boss Rotate.asm"
-Sound_C0:	include "Sound/SFX/C0 - Fan (Big).asm"
-Sound_C1:	include "Sound/SFX/C1 - Fan (Small).asm"
-Sound_C2:	include "Sound/SFX/C2 - Flamethrower (Loud).asm"
-Sound_C3:	include "Sound/SFX/C3 - Gravity Tunnel.asm"
-Sound_C4:	include "Sound/SFX/C4 - Boss Panic.asm"
-Sound_C5:	include "Sound/SFX/C5 - Unknown Spin.asm"
-Sound_C6:	include "Sound/SFX/C6 - Wave Hover.asm"
-Sound_C7:	include "Sound/SFX/C7 - Cannon Turn.asm"
-Sound_C8:	include "Sound/SFX/C8 - Slide Skid (Quiet).asm"
-Sound_C9:	include "Sound/SFX/C9 - Spike Balls.asm"
-Sound_CA:	include "Sound/SFX/CA - Light Tunnel.asm"
-Sound_CB:	include "Sound/SFX/CB - Rumble.asm"
-Sound_CC:	include "Sound/SFX/CC - Big Rumble.asm"
-Sound_CD:	include "Sound/SFX/CD - Death Egg Rise (Loud).asm"
-Sound_CE:	include "Sound/SFX/CE - Wind (Quiet).asm"
-Sound_CF:	include "Sound/SFX/CF - Wind (Loud).asm"
-Sound_D0:	include "Sound/SFX/D0 - Rising.asm"
-Sound_D1:	include "Sound/SFX/D1 - Unknown Flutter 2.asm"
-Sound_D2:	include "Sound/SFX/D2 - Gumball Tab.asm"
-Sound_D3:	include "Sound/SFX/D3 - Death Egg Rise (Quiet).asm"
-Sound_D4:	include "Sound/SFX/D4 - Turbine Hum.asm"
-Sound_D5:	include "Sound/SFX/D5 - Lava Fall.asm"
-Sound_D6:	include "Sound/SFX/D6 - Unknown Zap.asm"
-Sound_D7:	include "Sound/SFX/D7 - Conveyor Platform.asm"
-Sound_D8:	include "Sound/SFX/D8 - Unknown Saw.asm"
-Sound_D9:	include "Sound/SFX/D9 - Magnetic Spike.asm"
-Sound_DA:	include "Sound/SFX/DA - Leaf Blower.asm"
-Sound_DB:	include "Sound/SFX/DB - Water Skid.asm"
-
-	finishBank
-
+LRZ1_Rock_Placement:
+	if Target_4MB
+		; LRZ1 rock data originally went here.
+		dc.w  0, 0, 0
+		binclude "Levels/LRZ/Misc/Act 1 Rock Placement S3.bin"
+		org $300000
+	else
+		include "Sound/Sound Data S3.asm"
 		align $8000
+	endif
+
 ArtUnc_Sonic:
 		binclude "General/Sprites/Sonic/Art/Sonic.unc"
 		even
@@ -119592,12 +120192,20 @@ CNZ_8x8_KosM:
 CNZ_128x128_Kos:
 		binclude "Levels/CNZ/Chunks/Primary.kos"
 		even
+
+	if ~~Target_4MB
+		; According to S3A's LevelLoadBlock, S&K zone art should go here.
+		; The LevelLoadBlock for the this build was not captured, but the screen events directly
+		; reference the act 2 assets for the Sonic 3 zones, and everything is laid out as in S3A.
+		; Nothing else wouldn't have fit anyway, we're very close to the end of the ROM.
 FBZ1_16x16_Kos:
 FBZ1_8x8_KosM:
 FBZ1_128x128_Kos:
 FBZ2_16x16_Kos:
 FBZ2_8x8_KosM:
 FBZ2_128x128_Kos:
+	endif
+
 ICZ_16x16_Primary_Kos:
 		binclude "Levels/ICZ/Blocks/Primary.kos"
 		even
@@ -119661,12 +120269,17 @@ LBZ2_128x128_Kos:
 LBZ2_128x128_DeathEgg_Kos:
 		binclude "Levels/LBZ/Chunks/Act 2 Death Egg.kos"
 		even
-MHZ_16x16_Kos:
-ArtKosM_MHZ:
-MHZ_128x128_Kos:
-LRZ_16x16_Kos:
-ArtKosM_LRZ:
-LRZ_128x128_Kos:
+
+	if ~~Target_4MB
+		; See above.
+MHZ1_16x16_Kos:
+MHZ1_8x8_KosM:
+MHZ1_128x128_Kos:
+LRZ1_16x16_Kos:
+LRZ1_8x8_KosM:
+LRZ1_128x128_Kos:
+	endif
+
 ALZ_16x16_Kos:
 		binclude "Levels/ALZ/Blocks/Primary.kos"
 		even
@@ -119721,6 +120334,9 @@ Gumball_8x8_KosM:
 Gumball_128x128_Kos:
 		binclude "Levels/Gumball/Chunks/Primary.kos"
 		even
+
+	if ~~Target_4MB
+		; See above.
 Pachinko_16x16_Kos:
 ArtKosM_Pachinko:
 Pachinko_128x128_Kos:
@@ -119728,5 +120344,8 @@ Slots_16x16_Kos:
 ArtKosM_Slots:
 Slots_128x128_Kos:
 		org $200000
+	else
+		org $400000
+	endif
 EndOfROM:
 		END
